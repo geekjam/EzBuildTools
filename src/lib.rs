@@ -26,11 +26,13 @@ pub enum Command {
     List,
     /// Run the installer without a window.
     Install(Options),
-    /// Open the graphical installer.
+    /// Open the graphical installer. This is what a bare `ezbuildtools.exe` does; any argument
+    /// selects the command line instead.
     Gui(Options),
 }
 
-/// Parses the process arguments and runs the requested mode.
+/// Parses the process arguments and runs the requested mode: no arguments opens the GUI, anything
+/// else is a command-line run.
 pub fn run() -> Result<(), Error> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match cli::parse(&args)? {

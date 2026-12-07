@@ -15,9 +15,10 @@ use crate::options::{Arch, Channel, EnvMode, Options};
 
 /// The usage block, printed for `?` and for any unknown argument. Upstream exits with code 1.
 pub const USAGE: &str = "\
-usage: ezbuildtools.exe [gui] [list] [accept_license] [preview_mode] [msvc=MSVC version] [sdk=SDK version] [target=x64/x86/arm/arm64] [host=x64/x86/arm64] [env=none/user/global] [path=\"C:\\BuildTools\"]
+usage: ezbuildtools.exe [list] [accept_license] [preview_mode] [msvc=MSVC version] [sdk=SDK version] [target=x64/x86/arm/arm64] [host=x64/x86/arm64] [env=none/user/global] [path=\"C:\\BuildTools\"]
 
-*gui: run ezbuildtools in GUI mode
+Run without any argument to open the graphical installer.
+
 *list: show all available Build Tools versions
 *accept_license: auto-accept the license [default: ask]
 *preview_mode: install from the Preview channel, instead of the Release channel [default: Release channel]
@@ -31,10 +32,17 @@ usage: ezbuildtools.exe [gui] [list] [accept_license] [preview_mode] [msvc=MSVC 
 
 /// Parses the arguments that follow the executable name.
 ///
-/// `gui` wins over `list`, and `list` wins over installing, exactly as in upstream `pbt.c`.
+/// No argument at all opens the graphical installer; any argument selects the command line, where
+/// `list` wins over installing. The `gui` flag upstream needed is gone, because the window is now
+/// what a bare invocation gets.
 pub fn parse(args: &[String]) -> Result<Command> {
+    // A bare run is the graphical installer, with the frozen defaults. Nothing is scanned and
+    // nothing is validated: the form collects the request instead of the command line.
+    if args.is_empty() {
+        return Ok(Command::Gui(Options::default()));
+    }
+
     let mut options = Options::default();
-    let mut gui = false;
     let mut list = false;
 
     for arg in args {
@@ -42,7 +50,6 @@ pub fn parse(args: &[String]) -> Result<Command> {
             // Upstream's internal marker, set on the child the GUI re-launches elevated. It is not
             // in the usage block because no user is meant to type it.
             crate::core::process::RELAUNCH_MARKER => options.subprocess = true,
-            "gui" => gui = true,
             "list" => list = true,
             "accept_license" => options.accept_license = true,
             "preview_mode" => options.channel = Channel::Preview,
@@ -71,9 +78,7 @@ pub fn parse(args: &[String]) -> Result<Command> {
     }
 
     options.validate()?;
-    Ok(if gui {
-        Command::Gui(options)
-    } else if list {
+    Ok(if list {
         Command::List
     } else {
         Command::Install(options)
@@ -211,18 +216,48 @@ mod tests {
     }
 
     #[test]
-    fn no_arguments_means_install_with_defaults() {
-        match parse(&[]).unwrap() {
-            Command::Install(options) => {
-                assert_eq!(options.channel, Channel::Release);
-                assert_eq!(options.target.as_str(), "x64");
-                assert_eq!(options.host.as_str(), "x64");
-                assert_eq!(options.path, std::path::PathBuf::from(r"C:\BuildTools"));
-                assert_eq!(options.env, EnvMode::None);
-                assert!(!options.accept_license);
-            }
-            _ => panic!("expected an install command"),
+    fn no_arguments_open_the_gui() {
+        assert_eq!(parse(&[]).unwrap(), Command::Gui(Options::default()));
+    }
+
+    #[test]
+    fn any_argument_means_the_command_line() {
+        // A bare invocation is the only thing that opens the window; every other argument selects
+        // the console pipeline, even when it only sets a form value.
+        for arguments in [
+            vec!["path=D:\\BuildTools"],
+            vec!["target=arm64"],
+            vec!["preview_mode"],
+            vec!["accept_license"],
+        ] {
+            let parsed = parse(&args(&arguments)).unwrap();
+            assert!(
+                matches!(parsed, Command::Install(_)),
+                "{arguments:?} should install from the command line"
+            );
         }
+    }
+
+    #[test]
+    fn list_wins_over_installing() {
+        assert!(matches!(parse(&args(&["list"])).unwrap(), Command::List));
+        assert!(matches!(
+            parse(&args(&["list", "path=D:\\BuildTools"])).unwrap(),
+            Command::List
+        ));
+    }
+
+    #[test]
+    fn gui_is_no_longer_a_flag() {
+        // The window is what a bare invocation gets, so the old flag is an unknown argument.
+        assert!(matches!(
+            parse(&args(&["gui"])).unwrap_err(),
+            Error::Usage(_)
+        ));
+        assert!(matches!(
+            parse(&args(&["gui", "list"])).unwrap_err(),
+            Error::Usage(_)
+        ));
     }
 
     #[test]
@@ -257,19 +292,6 @@ mod tests {
             panic!("expected an install command");
         };
         assert_eq!(options.path, std::path::PathBuf::from(r"C:\Build Tools"));
-    }
-
-    #[test]
-    fn gui_wins_over_list_and_list_wins_over_install() {
-        assert!(matches!(parse(&args(&["list"])).unwrap(), Command::List));
-        assert!(matches!(
-            parse(&args(&["list", "gui"])).unwrap(),
-            Command::Gui(_)
-        ));
-        assert!(matches!(
-            parse(&args(&["gui", "list"])).unwrap(),
-            Command::Gui(_)
-        ));
     }
 
     #[test]
@@ -360,7 +382,6 @@ mod tests {
     #[test]
     fn the_usage_block_lists_every_frozen_flag() {
         for flag in [
-            "gui",
             "list",
             "accept_license",
             "preview_mode",
@@ -373,5 +394,8 @@ mod tests {
         ] {
             assert!(USAGE.contains(flag), "usage block is missing {flag}");
         }
+        // The removed flag stays out, and a bare invocation is documented instead.
+        assert!(!USAGE.contains("*gui:"));
+        assert!(USAGE.contains("graphical installer"));
     }
 }

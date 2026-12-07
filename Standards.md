@@ -198,6 +198,10 @@ CPUI re-runs `App::ui` when a frame handles input, so `ui()` must be idempotent:
 
 - The CLI flags, their defaults, and the user-facing strings in section 5 are **frozen**. Changing
   them is a breaking change and requires a note in `README.md` plus a task entry.
+- A bare `ezbuildtools.exe` opens the GUI; **any** argument selects the command line. The upstream
+  `gui` flag is gone because the window became the default, and upstream's bare-invocation console
+  install has no direct equivalent — a script must name at least one flag. This is the only
+  difference in the flag surface, and it is deliberate (task 006).
 - The installed folder layout (`VC\Tools\MSVC\<ver>`, `Windows Kits\10\Include\<sdk>`,
   `devcmd.bat` / `devcmd.ps1`, `VC\Auxiliary\Build\vcvars*.bat`) is also frozen: it is what existing
   build scripts and the `nvcc` workaround depend on.

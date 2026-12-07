@@ -133,6 +133,7 @@ CPUI 在帧处理输入时会重新运行 `App::ui`，因此 `ui()` 必须幂等
 ## 13. 兼容性契约
 
 - CLI 参数、默认值，以及第 5 节的用户可见文案是**冻结**的。修改它们属于破坏性变更，需要在 `README.md` 中说明并新增任务条目。
+- 裸调用 `ezbuildtools.exe` 打开 GUI；**只要**带参数就走命令行。上游的 `gui` 参数已移除，因为窗口成了默认；上游「裸调用 = 控制台安装」也不再直接对应 —— 脚本至少要带一个参数。这是参数面上唯一的差异，且是有意为之（任务 006）。
 - 安装后的目录结构（`VC\Tools\MSVC\<ver>`、`Windows Kits\10\Include\<sdk>`、`devcmd.bat` / `devcmd.ps1`、`VC\Auxiliary\Build\vcvars*.bat`）同样冻结：现有构建脚本与 `nvcc` 兼容方案依赖它。
 - SDK 载荷的 `Installers` 前缀同时接受两种分隔符（`Installers\` 与 `Installers/`）。上游只裁掉反斜杠，而当前 manifest 的 SDK MSI 全部使用正斜杠，严格照搬会一个 SDK 安装器都不下载，从而破坏安装的 SDK 部分。
 - `Path` 以 `REG_SZ` **或** `REG_EXPAND_SZ` 读回。上游只请求 `REG_SZ`，因此它自己第二次 `env=user` 运行时会读不到任何内容，把用户的 `PATH` 覆盖成 `%BUILD_TOOLS_BIN%`。接受两种类型是唯一差异，且保留已有条目。

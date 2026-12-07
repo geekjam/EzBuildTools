@@ -90,14 +90,14 @@ EzBuildTools/
 | Path | Purpose | Upstream counterpart |
 | --- | --- | --- |
 | `src/main.rs` | Thin binary: compiles only on Windows, delegates to `lib.rs::run`, and maps [`Error`] to exit codes (`Usage` prints the block to stdout, everything else goes to stderr). Keeps the console subsystem; the GUI detaches the console. | `main()` / `start()` dispatch |
-| `src/lib.rs` | Library root: crate lints, the non-Windows `compile_error!`, module declarations, the `Command` enum, and `run()` which parses arguments and dispatches. | — |
+| `src/lib.rs` | Library root: crate lints, the non-Windows `compile_error!`, module declarations, the `Command` enum, and `run()` which parses arguments and dispatches (the GUI when there are no arguments). | — |
 
 ## Command line and settings
 
 | Path | Purpose | Upstream counterpart |
 | --- | --- | --- |
-| `src/options.rs` | `Options` struct: channel, msvc/sdk versions, host/target arch, install path, env mode, `accept_license`, `subprocess` (upstream's internal `!`), `list`, `gui`. `EnvMode::relogin` names the log-out / reboot advice. Defaults (`x64`, `x64`, `C:\BuildTools`, `env=none`). `validate()` with the same error strings as upstream. | globals at the top of `pbt.c`, validation in `start()` |
-| `src/cli.rs` | Argument scanner (`key=value`, bare flags and the internal `!`), usage text, `list` mode output, license prompt, console log output, the single-instance guard, and the subprocess path that skips the manifest download, destination check and license prompt. | argument loop, `list_versions` branch, `console_read`, the `subprocess_mode` branches |
+| `src/options.rs` | `Options` struct: channel, msvc/sdk versions, host/target arch, install path, env mode, `accept_license`, `subprocess` (upstream's internal `!`). `EnvMode::relogin` names the log-out / reboot advice. Defaults (`x64`, `x64`, `C:\BuildTools`, `env=none`). `validate()` with the same error strings as upstream. | globals at the top of `pbt.c`, validation in `start()` |
+| `src/cli.rs` | Argument scanner (`key=value`, bare flags and the internal `!`; no argument at all opens the GUI), usage text, `list` mode output, license prompt, console log output, the single-instance guard, and the subprocess path that skips the manifest download, destination check and license prompt. | argument loop, `list_versions` branch, `console_read`, the `subprocess_mode` branches |
 
 ## GUI (CPUI)
 

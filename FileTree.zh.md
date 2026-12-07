@@ -88,14 +88,14 @@ EzBuildTools/
 | 路径 | 作用 | 上游对应 |
 | --- | --- | --- |
 | `src/main.rs` | 薄二进制层：仅 Windows 编译，委派给 `lib.rs::run`，把 [`Error`] 映射为退出码（`Usage` 打印到 stdout，其余到 stderr）。保留控制台子系统；GUI 自行摘掉控制台。 | `main()` / `start()` 的分派 |
-| `src/lib.rs` | 库根：crate lint、非 Windows 的 `compile_error!`、模块声明、`Command` 枚举，以及负责解析参数并分派的 `run()`。 | — |
+| `src/lib.rs` | 库根：crate lint、非 Windows 的 `compile_error!`、模块声明、`Command` 枚举，以及负责解析参数并分派的 `run()`（无参数时分派到 GUI）。 | — |
 
 ## 命令行与设置
 
 | 路径 | 作用 | 上游对应 |
 | --- | --- | --- |
-| `src/options.rs` | `Options` 结构体：渠道、msvc/sdk 版本、host/target 架构、安装路径、env 模式、`accept_license`、`subprocess`（上游内部 `!`）、`list`、`gui`。`EnvMode::relogin` 给出注销 / 重启建议。默认值（`x64`、`x64`、`C:\BuildTools`、`env=none`）。`validate()` 保留与上游一致的错误文案。 | `pbt.c` 顶部全局变量、`start()` 中的校验 |
-| `src/cli.rs` | 参数扫描（`key=value`、裸 flag 与内部 `!`）、用法文本、`list` 模式输出、许可协议交互提示、控制台日志输出、单实例保护，以及跳过 manifest 下载、目标校验与许可询问的子进程路径。 | 参数循环、`list_versions` 分支、`console_read`、`subprocess_mode` 分支 |
+| `src/options.rs` | `Options` 结构体：渠道、msvc/sdk 版本、host/target 架构、安装路径、env 模式、`accept_license`、`subprocess`（上游内部 `!`）。`EnvMode::relogin` 给出注销 / 重启建议。默认值（`x64`、`x64`、`C:\BuildTools`、`env=none`）。`validate()` 保留与上游一致的错误文案。 | `pbt.c` 顶部全局变量、`start()` 中的校验 |
+| `src/cli.rs` | 参数扫描（`key=value`、裸 flag 与内部 `!`；完全无参数则打开 GUI）、用法文本、`list` 模式输出、许可协议交互提示、控制台日志输出、单实例保护，以及跳过 manifest 下载、目标校验与许可询问的子进程路径。 | 参数循环、`list_versions` 分支、`console_read`、`subprocess_mode` 分支 |
 
 ## GUI（CPUI）
 

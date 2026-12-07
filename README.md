@@ -84,18 +84,21 @@ with a modern, fully Rust codebase and a CPU-rendered GUI that has no GPU or run
 
 ### Command-line interface
 
-Same flags as upstream, so existing scripts keep working:
+Same flags as upstream, except `gui` — the GUI is now what a bare invocation gets:
 
 ```
-ezbuildtools.exe [gui] [list] [accept_license] [preview_mode]
+ezbuildtools.exe [list] [accept_license] [preview_mode]
                  [msvc=<version>] [sdk=<version>]
                  [target=x64|x86|arm|arm64] [host=x64|x86|arm64]
                  [env=none|user|global] [path="C:\BuildTools"]
 ```
 
+**No arguments opens the graphical installer; any argument selects the command line**, so a
+scripted run always names at least one flag. Upstream runs its console installer for a bare
+invocation; together with the removed `gui` flag, that is the only difference in the flag surface.
+
 | Flag | Meaning |
 | --- | --- |
-| `gui` | Open the graphical installer (after manifests are loaded). |
 | `list` | Print all available MSVC and SDK versions for both channels and exit. |
 | `accept_license` | Accept the license non-interactively (default: ask on the console). |
 | `preview_mode` | Use the Preview channel instead of the Release channel. |
@@ -133,8 +136,8 @@ build tools and a Windows SDK, which is exactly what this program installs — a
 bootstrap with an existing Visual Studio, Build Tools or portable MSVC install.
 
 ```powershell
-# GUI
-cargo run --release -- gui
+# GUI: no arguments opens the graphical installer
+cargo run --release
 
 # List available versions
 cargo run --release -- list
@@ -197,7 +200,7 @@ cleanup pass from deleting unrelated files.
 
 ## Roadmap
 
-Tracked in `.task/` (see `/ezplan`); tasks 001–005 are complete and archived.
+Tracked in `.task/` (see `/ezplan`); tasks 001–006 are complete and archived.
 
 Status: feature-complete against upstream. The crate skeleton, the manifest layer, the command-line
 install pipeline, the CPUI window, the debug-info / DIA post-processing, the cleanup pass,

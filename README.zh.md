@@ -49,18 +49,20 @@ EzBuildTools 是对 [Data-Oriented-House/PortableBuildTools](https://github.com/
 
 ### 命令行接口
 
-与上游参数保持一致，现有脚本可直接迁移：
+参数与上游一致，只是去掉了 `gui` —— 现在无参数启动的就是图形安装器：
 
 ```
-ezbuildtools.exe [gui] [list] [accept_license] [preview_mode]
+ezbuildtools.exe [list] [accept_license] [preview_mode]
                  [msvc=<version>] [sdk=<version>]
                  [target=x64|x86|arm|arm64] [host=x64|x86|arm64]
                  [env=none|user|global] [path="C:\BuildTools"]
 ```
 
+**无参数打开图形安装器；只要带任意参数就走命令行**，所以脚本化运行至少要带一个参数。上游的
+裸调用执行的是控制台安装；这一点连同移除的 `gui` 参数，是参数面上仅有的差异。
+
 | 参数 | 含义 |
 | --- | --- |
-| `gui` | 加载 manifest 后打开图形安装器。 |
 | `list` | 打印两个渠道全部可用的 MSVC 与 SDK 版本后退出。 |
 | `accept_license` | 非交互接受许可协议（默认在控制台询问）。 |
 | `preview_mode` | 使用 Preview 渠道而非 Release 渠道。 |
@@ -94,8 +96,8 @@ ezbuildtools.exe [gui] [list] [accept_license] [preview_mode]
 前置条件：Windows 10/11，Rust 1.99 或更新（`rustup default stable`）。链接需要 MSVC 工具与 Windows SDK —— 而这正是本程序要安装的东西，所以裸机首次构建得先借助已有的 Visual Studio、Build Tools 或便携 MSVC 环境。
 
 ```powershell
-# 图形界面
-cargo run --release -- gui
+# 图形界面：无参数即打开图形安装器
+cargo run --release
 
 # 列出可用版本
 cargo run --release -- list
@@ -146,6 +148,6 @@ cl /?
 
 ## 路线图
 
-由 `.task/` 跟踪（见 `/ezplan`）；任务 001–005 已全部完成并归档。
+由 `.task/` 跟踪（见 `/ezplan`）；任务 001–006 已全部完成并归档。
 
 当前状态：已与上游功能对齐。骨架、manifest 层、命令行安装流水线、CPUI 窗口、调试信息 / DIA 后处理、清理流程、环境变量写入、提权重启自身以及离线 CI 工作流均已就绪。需要真实联网机器的手工核对项记录在 `.task/archive/005.environment-cleanup-elevation-and-ci.md`；自动化测试套件全程离线运行。
