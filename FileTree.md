@@ -17,6 +17,7 @@ EzBuildTools/
 ├─ Standards.md / Standards.zh.md
 ├─ assets/
 │  ├─ ezbuildtools.ico
+│  ├─ ScreenShot.jpg
 │  └─ window.png
 ├─ src/
 │  ├─ main.rs
@@ -84,6 +85,7 @@ EzBuildTools/
 | `FileTree.md` / `FileTree.zh.md` | This file: layout and per-file responsibility. |
 | `Standards.md` / `Standards.zh.md` | Coding style, naming, error handling, threading and testing rules. |
 | `assets/ezbuildtools.ico` | The installer icon, taken verbatim from upstream `source/pbt.ico` (16–256 px). Shipped next to the executable; the project has no installer to embed it into. |
+| `assets/ScreenShot.jpg` | The window screenshot shown at the top of `README.md` / `README.zh.md`. |
 | `assets/window.png` | The 256 × 256 layer of `ezbuildtools.ico`, compiled in with `include_bytes!`, decoded with `Bitmap::from_png` and passed to `Options::icon`. |
 
 ## Entry points

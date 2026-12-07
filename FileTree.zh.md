@@ -15,6 +15,7 @@ EzBuildTools/
 ├─ Standards.md / Standards.zh.md
 ├─ assets/
 │  ├─ ezbuildtools.ico
+│  ├─ ScreenShot.jpg
 │  └─ window.png
 ├─ src/
 │  ├─ main.rs
@@ -82,6 +83,7 @@ EzBuildTools/
 | `FileTree.md` / `FileTree.zh.md` | 本文件：目录结构与各文件职责。 |
 | `Standards.md` / `Standards.zh.md` | 代码风格、命名、错误处理、线程与测试规范。 |
 | `assets/ezbuildtools.ico` | 安装器图标，逐字节取自上游 `source/pbt.ico`（16–256 px）。随可执行文件分发；本项目没有可嵌入图标的安装器。 |
+| `assets/ScreenShot.jpg` | `README.md` / `README.zh.md` 顶部展示的窗口截图。 |
 | `assets/window.png` | `ezbuildtools.ico` 的 256 × 256 图层，经 `include_bytes!` 编入，用 `Bitmap::from_png` 解码后交给 `Options::icon`。 |
 
 ## 入口
