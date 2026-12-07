@@ -1,0 +1,52 @@
+{
+ "manifestVersion": "1.1",
+ "info": {
+  "id": "VisualStudio.17.Preview/17.14.17-pre.1.0+36603.0",
+  "buildBranch": "d17.14",
+  "buildVersion": "17.14.36603.0",
+  "commitId": "7e767f1257fb7fdd3bb0f49278e592439284047c",
+  "communityOrLowerFlightId": "5b6d176a7cb244f",
+  "expirationDate": "09/30/2025 17:00:00 +00:00",
+  "localBuild": "build-lab",
+  "manifestName": "VisualStudio.17.Preview",
+  "manifestType": "channel",
+  "productDisplayVersion": "17.14.17 Preview 1.0",
+  "productLine": "Dev17",
+  "productLineVersion": "2022",
+  "productMilestone": "Preview",
+  "productMilestoneIsPreRelease": "True",
+  "productName": "Visual Studio",
+  "productPatchVersion": "17",
+  "productPreReleaseMilestoneSuffix": "1.0",
+  "productSemanticVersion": "17.14.17-pre.1.0+36603.0",
+  "professionalOrGreaterFlightId": "01f16f4cb9e84f7",
+  "qBuildSessionId": "13e24c71-60ec-90e5-b255-f67aa1cb33b7",
+  "retirementDate": "10/20/2025 17:00:00 +00:00"
+ },
+ "channelItems": [
+  {
+   "id": "Microsoft.VisualStudio.Manifests.VisualStudioPreview",
+   "version": "17.14.36603.0",
+   "type": "Manifest",
+   "payloads": [
+    {
+     "fileName": "VisualStudioPreview.vsman",
+     "sha256": "87b3bd8d4e560ac31489b822da18732ac7c0b1c1687cf0f835e1a378c3f79ca6",
+     "size": 30440442,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/87b3bd8d4e56/VisualStudioPreview.vsman"
+    }
+   ]
+  },
+  {
+   "id": "Microsoft.VisualStudio.Product.BuildTools",
+   "version": "17.14.36603.0",
+   "type": "ChannelProduct",
+   "localizedResources": [
+    {
+     "language": "en-us",
+     "license": "https://go.microsoft.com/fwlink/?LinkId=2163307"
+    }
+   ]
+  }
+ ]
+}

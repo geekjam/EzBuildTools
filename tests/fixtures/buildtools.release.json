@@ -1,0 +1,334 @@
+{
+ "manifestVersion": 2,
+ "info": {
+  "id": "BuildTools"
+ },
+ "packages": [
+  {
+   "id": "Microsoft.VC.14.29.16.11.Tools.HostX64.TargetX64.base",
+   "version": "14.29.30159",
+   "type": "Vsix",
+   "dependencies": {
+    "Microsoft.VC.14.29.16.11.Tools.HostX64.TargetX64.Res.base": {},
+    "Microsoft.VC.14.29.16.11.Props.x64": {},
+    "Microsoft.VC.14.29.16.11.Servicing.Compilers": {}
+   },
+   "payloads": [
+    {
+     "fileName": "Microsoft.VC.14.29.16.11.Tools.HostX64.TargetX64.base.vsix",
+     "sha256": "9bbbef55116b125a373ec680f3b972a0bb565db3cb9e2718931d048efc06de6f",
+     "size": 18197460,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/9bbbef55116b/Microsoft.VC.14.29.16.11.Tools.HostX64.TargetX64.base.vsix"
+    }
+   ]
+  },
+  {
+   "id": "Microsoft.VC.14.29.16.11.Premium.Tools.HostX64.TargetX64.base",
+   "version": "14.29.30157",
+   "type": "Vsix",
+   "dependencies": {
+    "Microsoft.VC.14.29.16.11.Prem.HostX64.TargetX64.Res.base": {}
+   },
+   "payloads": [
+    {
+     "fileName": "Microsoft.VC.14.29.16.11.Premium.Tools.HostX64.TargetX64.base.vsix",
+     "sha256": "ebc65790fad31f1ff4542497e7134d98fb957f168e00c763cb09200ead3a425a",
+     "size": 234915,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/ebc65790fad3/Microsoft.VC.14.29.16.11.Premium.Tools.HostX64.TargetX64.base.vsix"
+    }
+   ]
+  },
+  {
+   "id": "Microsoft.VC.14.40.17.10.Tools.HostX64.TargetX64.base",
+   "version": "14.40.33821",
+   "type": "Vsix",
+   "dependencies": {
+    "Microsoft.VC.14.40.17.10.Tools.HostX64.TargetX64.Res.base": {},
+    "Microsoft.VC.14.40.17.10.Props.x64": {},
+    "Microsoft.VC.14.40.17.10.Servicing.Compilers": {}
+   },
+   "payloads": [
+    {
+     "fileName": "Microsoft.VC.14.40.17.10.Tools.HostX64.TargetX64.base.vsix",
+     "sha256": "b329cd50a1a87db71fa3ffe4532bc43f10e05e775f8e277183b690ae9df3dc7b",
+     "size": 21180788,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/b329cd50a1a8/Microsoft.VC.14.40.17.10.Tools.HostX64.TargetX64.base.vsix"
+    }
+   ]
+  },
+  {
+   "id": "Microsoft.VC.14.42.17.12.Tools.HostX64.TargetX64.base",
+   "version": "14.42.34444",
+   "type": "Vsix",
+   "dependencies": {
+    "Microsoft.VC.14.42.17.12.Tools.HostX64.TargetX64.Res.base": {},
+    "Microsoft.VC.14.42.17.12.Props.x64": {},
+    "Microsoft.VC.14.42.17.12.Servicing.Compilers": {}
+   },
+   "payloads": [
+    {
+     "fileName": "Microsoft.VC.14.42.17.12.Tools.HostX64.TargetX64.base.vsix",
+     "sha256": "ab31489e6974a173d2a120460f450bb1ec2ca10280e0510bf7d8f8e408885b97",
+     "size": 21719107,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/ab31489e6974/Microsoft.VC.14.42.17.12.Tools.HostX64.TargetX64.base.vsix"
+    }
+   ]
+  },
+  {
+   "id": "Microsoft.VC.14.44.17.14.Tools.HostX64.TargetX64.base",
+   "version": "14.44.35230",
+   "type": "Vsix",
+   "dependencies": {
+    "Microsoft.VC.14.44.17.14.Tools.HostX64.TargetX64.Res.base": {},
+    "Microsoft.VC.14.44.17.14.Props.x64": {},
+    "Microsoft.VC.14.44.17.14.Servicing.Compilers": {}
+   },
+   "payloads": [
+    {
+     "fileName": "Microsoft.VC.14.44.17.14.Tools.HostX64.TargetX64.base.vsix",
+     "sha256": "fb0eb9097fcac86ae264917fa543aecb6ab88c6656f29d912de56bfde802c541",
+     "size": 26662736,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/fb0eb9097fca/Microsoft.VC.14.44.17.14.Tools.HostX64.TargetX64.base.vsix"
+    }
+   ]
+  },
+  {
+   "id": "Microsoft.VC.14.44.17.14.Tools.HostX64.TargetARM64.base",
+   "version": "14.44.35230",
+   "type": "Vsix",
+   "dependencies": {
+    "Microsoft.VC.14.44.17.14.Tools.HostX64.TargetARM64.Res.base": {},
+    "Microsoft.VC.14.44.17.14.Props.ARM64": {},
+    "Microsoft.VC.14.44.17.14.Servicing.Compilers": {}
+   },
+   "payloads": [
+    {
+     "fileName": "Microsoft.VC.14.44.17.14.Tools.HostX64.TargetARM64.base.vsix",
+     "sha256": "471d30fd528753f375b233749648bda09078f79722d48b411279014b71bb7910",
+     "size": 21489178,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/471d30fd5287/Microsoft.VC.14.44.17.14.Tools.HostX64.TargetARM64.base.vsix"
+    }
+   ]
+  },
+  {
+   "id": "Microsoft.VC.14.44.17.14.Tools.HostX64.TargetX64.de-de.base",
+   "version": "14.44.35230",
+   "type": "Vsix",
+   "language": "de-DE",
+   "dependencies": {
+    "Microsoft.VC.14.44.17.14.Tools.HostX64.TargetX64.Res.base": {},
+    "Microsoft.VC.14.44.17.14.Props.x64": {},
+    "Microsoft.VC.14.44.17.14.Servicing.Compilers": {}
+   },
+   "payloads": [
+    {
+     "fileName": "Microsoft.VC.14.44.17.14.Tools.HostX64.TargetX64.base.vsix",
+     "sha256": "fb0eb9097fcac86ae264917fa543aecb6ab88c6656f29d912de56bfde802c541",
+     "size": 26662736,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/fb0eb9097fca/Microsoft.VC.14.44.17.14.Tools.HostX64.TargetX64.base.vsix"
+    }
+   ]
+  },
+  {
+   "id": "Microsoft.VC.14.44.17.14.CRT.Redist.X64.base",
+   "version": "14.44.35211",
+   "type": "Vsix",
+   "payloads": [
+    {
+     "fileName": "Microsoft.VC.14.44.17.14.CRT.Redist.X64.base.vsix",
+     "sha256": "4aaf54db0bfc9435f7c3660e1a00237a4b556042bfeea64bde44c2e0194e6ee5",
+     "size": 3236248,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/4aaf54db0bfc/Microsoft.VC.14.44.17.14.CRT.Redist.X64.base.vsix"
+    }
+   ]
+  },
+  {
+   "id": "Microsoft.VC.14.44.17.14.CRT.Redist.ARM64.base",
+   "version": "14.44.35211",
+   "type": "Vsix",
+   "payloads": [
+    {
+     "fileName": "Microsoft.VC.14.44.17.14.CRT.Redist.ARM64.base.vsix",
+     "sha256": "fc8f37250188509818258582758a3b704810c77b6d25845486d583ea99d9aa1f",
+     "size": 5067096,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/fc8f37250188/Microsoft.VC.14.44.17.14.CRT.Redist.ARM64.base.vsix"
+    }
+   ]
+  },
+  {
+   "id": "Microsoft.VisualCpp.CRT.Redist.X64",
+   "version": "14.44.35211",
+   "type": "Vsix",
+   "dependencies": {
+    "Microsoft.VC.14.44.17.14.CRT.Redist.X64.base": {},
+    "Microsoft.VisualCpp.CRT.Redist.Resources": {}
+   },
+   "payloads": [
+    {
+     "fileName": "Microsoft.VisualCpp.CRT.Redist.X64.vsix",
+     "sha256": "bc8b4d333d5dc4df2ce4e391b350136acc1b03ce45ab355c6cc02e0880666dc1",
+     "size": 50774522,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/bc8b4d333d5d/Microsoft.VisualCpp.CRT.Redist.X64.vsix"
+    }
+   ]
+  },
+  {
+   "id": "Microsoft.VisualCpp.DIA.SDK",
+   "version": "14.44.35215",
+   "type": "Vsix",
+   "dependencies": {
+    "Microsoft.VisualCpp.Servicing.DIASDK": {}
+   },
+   "payloads": [
+    {
+     "fileName": "Microsoft.VisualCpp.DIA.SDK.vsix",
+     "sha256": "e85173a7210a2f5ff98ae42de51ac39c460bee1dfdd2fb6cf0606ee85f790010",
+     "size": 8288954,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/e85173a7210a/Microsoft.VisualCpp.DIA.SDK.vsix"
+    }
+   ]
+  },
+  {
+   "id": "Microsoft.VisualStudio.Component.Windows11SDK.26100",
+   "version": "17.14.37902.18",
+   "type": "Component",
+   "dependencies": {
+    "Win11SDK_10.0.26100": {}
+   }
+  },
+  {
+   "id": "Microsoft.VisualStudio.Component.Windows11SDK.22621",
+   "version": "17.14.36510.44",
+   "type": "Component",
+   "dependencies": {
+    "Win11SDK_10.0.22621": {}
+   }
+  },
+  {
+   "id": "Microsoft.VisualStudio.Component.Windows10SDK.19041",
+   "version": "17.14.36809.9",
+   "type": "Component",
+   "dependencies": {
+    "Win10SDK_10.0.19041": {}
+   }
+  },
+  {
+   "id": "Microsoft.VisualStudio.Component.Windows10SDK.IpOverUsb",
+   "version": "17.14.36510.44",
+   "type": "Component",
+   "dependencies": {
+    "Microsoft.VisualStudio.Component.Windows11SDK.26100": {},
+    "Win10SDK_IpOverUsb": {}
+   }
+  },
+  {
+   "id": "Win11SDK_10.0.26100",
+   "version": "10.0.26100.18",
+   "type": "Exe",
+   "payloads": [
+    {
+     "fileName": "Installers/WinRT Intellisense UAP - Other Languages-x86_en-us.msi",
+     "sha256": "0F6418572160BCD1555ADC0B4A47BA54DD2704990341568B64CD455EB0FEB5E3",
+     "size": 552960,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/0F6418572160/Installers/WinRT Intellisense UAP - Other Languages-x86_en-us.msi"
+    },
+    {
+     "fileName": "Installers/Windows SDK for Windows Store Apps Contracts-x86_en-us.msi",
+     "sha256": "09535DDD91DEC1BE317BEEB10012747B42990BE26BC04BE1477861426D38117C",
+     "size": 466944,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/09535DDD91DE/Installers/Windows SDK for Windows Store Apps Contracts-x86_en-us.msi"
+    },
+    {
+     "fileName": "Installers/Windows SDK for Windows Store Apps DirectX x64 Remote-x64_en-us.msi",
+     "sha256": "08546075ED5109306400D12F7AACA61884244208D13F890275D18DFFF3556F26",
+     "size": 454656,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/08546075ED51/Installers/Windows SDK for Windows Store Apps DirectX x64 Remote-x64_en-us.msi"
+    },
+    {
+     "fileName": "Installers/Windows Team Extension SDK Contracts-x86_en-us.msi",
+     "sha256": "1F8DF5C9A7617E18B3A6DCEDB8B2EAC39EBE6E36BCAF6461395E7BE75C1A27DB",
+     "size": 446464,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/1F8DF5C9A761/Installers/Windows Team Extension SDK Contracts-x86_en-us.msi"
+    },
+    {
+     "fileName": "Installers/Windows SDK Redistributables-x86_en-us.msi",
+     "sha256": "C06669FF17FDF1A8E5AC4F2B1F0E72A7D6F98AB3440D624C1CD56BA4C6207C86",
+     "size": 450560,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/C06669FF17FD/Installers/Windows SDK Redistributables-x86_en-us.msi"
+    },
+    {
+     "fileName": "Installers/WinRT Intellisense PPI - en-us-x86_en-us.msi",
+     "sha256": "38B9A0937508D72D0AB7813CF6E3E7ABF771CA1349BCAF398E74700D4009C8FE",
+     "size": 446464,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/38B9A0937508/Installers/WinRT Intellisense PPI - en-us-x86_en-us.msi"
+    },
+    {
+     "fileName": "Installers/WinRT Intellisense IoT - Other Languages-x86_en-us.msi",
+     "sha256": "45404E15C0CFDE3F5A60B07C01FB297A64F23319912FD8D5A9690DE4BA872C21",
+     "size": 446464,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/45404E15C0CF/Installers/WinRT Intellisense IoT - Other Languages-x86_en-us.msi"
+    },
+    {
+     "fileName": "Installers/Windows SDK Modern Versioned Developer Tools-x86_en-us.msi",
+     "sha256": "CB7369FB259FB34EAC833EB0CEFD0409DE04500B7F3BECA6F300AC9A9F089B7C",
+     "size": 458752,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/CB7369FB259F/Installers/Windows SDK Modern Versioned Developer Tools-x86_en-us.msi"
+    },
+    {
+     "fileName": "Redistributable/10.1.0.0/UAPSDKAddOn-x86.msi",
+     "sha256": "E76E286E497178BE8F78CFB91772A13504C2789F055D3882A304E31919C5FC58",
+     "size": 237568,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/E76E286E4971/Redistributable/10.1.0.0/UAPSDKAddOn-x86.msi"
+    },
+    {
+     "fileName": "winsdksetup.exe",
+     "sha256": "B0BDBAD38AE74C40CCAE8CDBCF229807627FBA2BC3100BE28301C4BA884F755E",
+     "size": 1450360,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/B0BDBAD38AE7/winsdksetup.exe"
+    },
+    {
+     "fileName": "Installers/Windows SDK for Windows Store Apps Tools-x86_en-us.msi",
+     "sha256": "25F42EC2E3BC1D10E877FAF0CB12909D6CF1B18946959C67974F471EAD63D412",
+     "size": 516096,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/25F42EC2E3BC/Installers/Windows SDK for Windows Store Apps Tools-x86_en-us.msi"
+    },
+    {
+     "fileName": "Installers/Windows SDK Desktop Libs x64-x86_en-us.msi",
+     "sha256": "A1B2C3D4E5F60718293A4B5C6D7E8F90A1B2C3D4E5F60718293A4B5C6D7E8F90",
+     "size": 466944,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/A1B2C3D4E5F6/Installers/Windows SDK Desktop Libs x64-x86_en-us.msi"
+    },
+    {
+     "fileName": "Installers/Windows SDK Desktop Headers arm64-x86_en-us.msi",
+     "sha256": "092F3190EE7E69276F59E9993B7BD310D6374BBC1FCD902D73EA2D41F22620F2",
+     "size": 446464,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/092F3190EE7E/Installers/Windows SDK Desktop Headers arm64-x86_en-us.msi"
+    },
+    {
+     "fileName": "Installers/Windows SDK OnecoreUap Headers x64-x86_en-us.msi",
+     "sha256": "B2C3D4E5F60718293A4B5C6D7E8F90A1B2C3D4E5F60718293A4B5C6D7E8F90A1B2",
+     "size": 458752,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/B2C3D4E5F607/Installers/Windows SDK OnecoreUap Headers x64-x86_en-us.msi"
+    },
+    {
+     "fileName": "Installers/Universal CRT Headers Libraries and Sources-x86_en-us.msi",
+     "sha256": "C3D4E5F60718293A4B5C6D7E8F90A1B2C3D4E5F60718293A4B5C6D7E8F90A1B2C3",
+     "size": 524288,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/C3D4E5F60718/Installers/Universal CRT Headers Libraries and Sources-x86_en-us.msi"
+    },
+    {
+     "fileName": "Installers\\fef2cfedd6135e0ed85290b83f3682c3.cab",
+     "sha256": "D4E5F60718293A4B5C6D7E8F90A1B2C3D4E5F60718293A4B5C6D7E8F90A1B2C3D4",
+     "size": 1048576,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/D4E5F6071829/Installers\\fef2cfedd6135e0ed85290b83f3682c3.cab"
+    },
+    {
+     "fileName": "Installers\\fe38b2fd0d440e3c6740b626f51a22fc.cab",
+     "sha256": "E5F60718293A4B5C6D7E8F90A1B2C3D4E5F60718293A4B5C6D7E8F90A1B2C3D4E5",
+     "size": 2097152,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/E5F60718293A/Installers\\fe38b2fd0d440e3c6740b626f51a22fc.cab"
+    }
+   ]
+  }
+ ]
+}
