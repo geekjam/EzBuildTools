@@ -172,7 +172,8 @@ CPUI re-runs `App::ui` when a frame handles input, so `ui()` must be idempotent:
   no platform other than Windows.
 - Manual verification checklist (kept in the task file, not in CI): fresh install to an empty folder,
   install over a non-empty folder (must refuse), `list` output, `env=user` then a new shell sees `cl`,
-  `env=global` requires elevation, preview channel install, ARM64 cross-target install.
+  `env=global` requires elevation, preview channel install, ARM64 cross-target install,
+  `target=x64+x86` then compiling both, and adding `x86` to an existing `x64` install.
 
 ## 11. Dependencies
 
@@ -217,8 +218,9 @@ CPUI re-runs `App::ui` when a frame handles input, so `ui()` must be idempotent:
 
 ## 14. Deliberate deviations
 
-Five upstream behaviours are *not* reproduced, each because the upstream form is a defect rather than
-a contract. Every one of them is additive: nothing that works upstream stops working here.
+Six upstream behaviours are *not* reproduced, each because the upstream form is a defect or a
+limitation rather than a contract. Every one of them is additive: nothing that works upstream stops
+working here.
 
 | Upstream | Here | Why |
 | --- | --- | --- |
@@ -227,3 +229,4 @@ a contract. Every one of them is additive: nothing that works upstream stops wor
 | Registry write failures ignored | `Error::Environment` | Silent success on an unelevated `env=global` run hides a broken install. |
 | `GetLastError() == ERROR_ACCESS_DENIED` after a folder probe | `TokenElevation` on the process token | The error code also fires for a merely unwritable folder; the token answers the actual question. |
 | A hidden message window named after `appid` | A named mutex with a timeout | Same single-instance guarantee without a window; the second instance waits instead of exiting. |
+| One target per install | The union of the requested targets, extendable later (`target=x64+x86`) | Same folder serves several targets; adding one downloads only what is missing. The primary target keeps the upstream scripts byte for byte. |

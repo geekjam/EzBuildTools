@@ -63,18 +63,23 @@ with a modern, fully Rust codebase and a CPU-rendered GUI that has no GPU or run
 - Optionally writes `INCLUDE`, `LIB`, `PATH`, `BUILD_TOOLS_BIN`, `VCToolsInstallDir`, `WindowsSDKDir`,
   `WindowsSDKVersion`, `VSCMD_ARG_*_ARCH` to `HKCU\Environment` or to the machine key, appending
   `%BUILD_TOOLS_BIN%` to `Path` as `REG_EXPAND_SZ` only when it is not already an entry.
-- Supports both `x64` / `x86` / `arm` / `arm64` targets and `x64` / `x86` / `arm64` hosts.
+- Supports both `x64` / `x86` / `arm` / `arm64` targets and `x64` / `x86` / `arm64` hosts, and several
+  targets in one install (`target=x64+x86`).
+- Adds a target to an existing install instead of starting over: the missing targets' payloads are
+  downloaded, the installed ones are left untouched. The primary target keeps `devcmd.bat` /
+  `devcmd.ps1`; every extra target gets `devcmd-<arch>.bat` / `devcmd-<arch>.ps1`.
 - One installer at a time per session (a named mutex instead of upstream's hidden message window); a
   second instance waits for the first rather than corrupting its workspace.
 
 ### Graphical installer (CPUI)
 
-- Single window: channel toggle (Release / Preview), MSVC version, SDK version, host arch, target arch,
-  destination folder with a native folder picker, license checkbox with a clickable license link, and
-  Install / Cancel.
+- Single window: channel toggle (Release / Preview), MSVC version, SDK version, host arch, target
+  (including `x64 + x86`), destination folder with a native folder picker, license checkbox with a
+  clickable license link, and Install / Cancel.
 - Live manifest loading with a busy state; version dropdowns are populated from the parsed manifests.
-- Destination validation: writability probe, non-empty-folder refusal, and an elevation hint when the
-  target needs administrator rights.
+- Destination validation: writability probe, non-empty-folder refusal, an elevation hint when the
+  target needs administrator rights, and an "existing installation found" hint when the run will
+  extend an install instead.
 - Download and install progress driven from a background worker thread through `Waker`, with per-file
   and per-stage status text.
 - Post-install result view: success message, log-out / reboot advice when environment variables were
@@ -89,7 +94,7 @@ Same flags as upstream, except `gui` — the GUI is now what a bare invocation g
 ```
 ezbuildtools.exe [list] [accept_license] [preview_mode]
                  [msvc=<version>] [sdk=<version>]
-                 [target=x64|x86|arm|arm64] [host=x64|x86|arm64]
+                 [target=x64|x86|arm|arm64[+...]] [host=x64|x86|arm64]
                  [env=none|user|global] [path="C:\BuildTools"]
 ```
 
@@ -104,7 +109,7 @@ invocation; together with the removed `gui` flag, that is the only difference in
 | `preview_mode` | Use the Preview channel instead of the Release channel. |
 | `msvc=<ver>` | MSVC toolchain version to install (default: latest available). |
 | `sdk=<ver>` | Windows SDK version to install (default: latest available). |
-| `target=<arch>` | Target architecture (default: `x64`). |
+| `target=<arch>` | Target architecture, or several joined with `+` such as `x64+x86` (default: `x64`). |
 | `host=<arch>` | Host architecture (default: `x64`). |
 | `env=<mode>` | Also write environment variables: `none` (default), `user`, `global`. |
 | `path=<dir>` | Installation folder (default: `C:\BuildTools`). |
@@ -150,6 +155,12 @@ cargo run --release -- accept_license env=user path="D:\BuildTools"
 
 # Preview channel, specific versions, cross-compile for ARM64
 cargo run --release -- accept_license preview_mode msvc=14.44.35207 sdk=10.0.26100.0 target=arm64
+
+# One install that builds both x64 and x86
+cargo run --release -- accept_license target=x64+x86 path="D:\BuildTools"
+
+# Later: add x86 to an install that only had x64
+cargo run --release -- accept_license target=x64+x86 path="D:\BuildTools"
 ```
 
 Build a distributable single executable:
@@ -178,11 +189,29 @@ or with PowerShell:
 cl /?
 ```
 
+A multi-target install keeps those two files for its primary target (the first one named) and adds one
+pair per extra target:
+
+```bat
+C:\BuildTools\devcmd.bat
+C:\BuildTools\devcmd-x86.bat
+```
+
 ## Installing into a non-empty folder
 
-Refused, exactly like upstream: the installer validates that the destination is either absent (and
-creatable) or present and empty. This keeps a portable toolchain folder unambiguous and prevents the
-cleanup pass from deleting unrelated files.
+Refused, exactly like upstream — with one exception. The installer validates that the destination is
+either absent (and creatable), present and empty, or an **install of this tool with the same toolset
+release and host**, which it then extends: only the targets that are missing are downloaded and
+installed, the others are left alone. The exception is what makes `target=x64+x86` on an existing
+`x64` install cheap. Anything else in the folder still means "not empty" and is refused, which keeps a
+portable toolchain folder unambiguous and prevents the cleanup pass from deleting unrelated files.
+
+The check reads the folder layout rather than a state file, so the answer is always the truth on disk:
+a target counts as installed only when its `bin\Host<host>\<target>` tools **and** both of its
+`Lib\<sdk>\{ucrt,um}\<target>` library folders are present. The version comparison is coarse on
+purpose — the folder names are display versions (`14.44.35207`, `10.0.26100.0`) and the request carries
+manifest versions (`14.44.17.14`, `26100`), so toolsets match on `major.minor` and SDKs on their build
+component.
 
 ## Relationship to upstream
 
@@ -193,6 +222,10 @@ cleanup pass from deleting unrelated files.
 - Upstream has no license file. This project ships the Rust sources only; the downloaded Microsoft
   packages remain governed by the license shown in the installer, whose URL is read from the official
   channel manifest.
+- Upstream installs one target per folder. This project installs the union of the requested targets in
+  one folder, and can add a target later without reinstalling the others; the primary target keeps the
+  upstream `devcmd.bat` / `devcmd.ps1` byte for byte, and the environment variables still describe only
+  that primary target.
 - Upstream only recognises `Installers\` (backslash) as the SDK payload prefix; the current Microsoft
   manifest writes the SDK MSIs with a forward slash (`Installers/Windows SDK Desktop Libs …`) and only
   the `.cab` payloads with a backslash. Both separators are accepted here, because taken literally the

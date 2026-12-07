@@ -35,14 +35,15 @@ EzBuildTools 是对 [Data-Oriented-House/PortableBuildTools](https://github.com/
 - 生成 `devcmd.bat` 与 `devcmd.ps1`，包含 `INCLUDE`、`LIB`、`PATH`、`VCToolsInstallDir`、`WindowsSDKDir`、`WindowsSDKVersion`、`VSCMD_ARG_{HOST,TGT}_ARCH`、`BUILD_TOOLS_BIN`。
 - 裁剪产物：删除 Store/UWP/onecore/enclave/Auxiliary 内容、非本机架构目录、`Catalogs`、`DesignTime`、`chpe`、`ucrt_enclave`、`Common7`、`DIA%20SDK`、`VC\Redist`、残留 `.msi`、`vctip.exe` 遥测程序以及暂存目录 —— 每项删除都容忍 manifest 未提供该路径。
 - 可选地把 `INCLUDE`、`LIB`、`PATH`、`BUILD_TOOLS_BIN`、`VCToolsInstallDir`、`WindowsSDKDir`、`WindowsSDKVersion`、`VSCMD_ARG_*_ARCH` 写入 `HKCU\Environment` 或机器级键（全局需要提权）；仅当 `Path` 中没有该条目时，以 `REG_EXPAND_SZ` 追加 `%BUILD_TOOLS_BIN%`。
-- 支持 `x64` / `x86` / `arm` / `arm64` 目标架构与 `x64` / `x86` / `arm64` 宿主架构。
+- 支持 `x64` / `x86` / `arm` / `arm64` 目标架构与 `x64` / `x86` / `arm64` 宿主架构，并支持一次安装多个目标（`target=x64+x86`）。
+- 可以在已有安装上追加目标而不是重装：只下载缺失目标的载荷，已装目标原样保留。主目标继续占用 `devcmd.bat` / `devcmd.ps1`，每个额外目标各有一份 `devcmd-<arch>.bat` / `devcmd-<arch>.ps1`。
 - 同一会话内只允许一个安装器实例（用命名互斥量替代上游的隐藏消息窗口）；第二个实例等待第一个完成，而不是破坏其工作区。
 
 ### 图形安装器（CPUI）
 
-- 单窗口：渠道开关（Release / Preview）、MSVC 版本、SDK 版本、宿主架构、目标架构、安装目录（含系统原生文件夹选择器）、许可协议勾选与可点击链接、安装 / 取消按钮。
+- 单窗口：渠道开关（Release / Preview）、MSVC 版本、SDK 版本、宿主架构、目标架构（含 `x64 + x86`）、安装目录（含系统原生文件夹选择器）、许可协议勾选与可点击链接、安装 / 取消按钮。
 - manifest 加载期间显示忙状态；版本下拉框在解析完成后填充。
-- 安装目录校验：可写性探测、拒绝非空目录、需要管理员权限时给出提权提示。
+- 安装目录校验：可写性探测、拒绝非空目录、需要管理员权限时给出提权提示；若目标目录是本工具的既有安装，则提示「将补装缺失目标」。
 - 下载与安装进度由后台工作线程通过 `Waker` 推送到 UI，显示逐文件、逐阶段状态。
 - 安装完成后的结果页：成功提示；写入环境变量后提示注销/重启；提供"打开文件夹"操作。
 - 提权：目标目录需要管理员权限或选择 `env=global` 时，安装交给 `runas` 子进程执行并由本进程等待，与上游对话框一致。
@@ -54,7 +55,7 @@ EzBuildTools 是对 [Data-Oriented-House/PortableBuildTools](https://github.com/
 ```
 ezbuildtools.exe [list] [accept_license] [preview_mode]
                  [msvc=<version>] [sdk=<version>]
-                 [target=x64|x86|arm|arm64] [host=x64|x86|arm64]
+                 [target=x64|x86|arm|arm64[+...]] [host=x64|x86|arm64]
                  [env=none|user|global] [path="C:\BuildTools"]
 ```
 
@@ -68,7 +69,7 @@ ezbuildtools.exe [list] [accept_license] [preview_mode]
 | `preview_mode` | 使用 Preview 渠道而非 Release 渠道。 |
 | `msvc=<ver>` | 要安装的 MSVC 工具链版本（默认：最新）。 |
 | `sdk=<ver>` | 要安装的 Windows SDK 版本（默认：最新）。 |
-| `target=<arch>` | 目标架构（默认 `x64`）。 |
+| `target=<arch>` | 目标架构，可用 `+` 组合多个，如 `x64+x86`（默认 `x64`）。 |
 | `host=<arch>` | 宿主架构（默认 `x64`）。 |
 | `env=<mode>` | 额外写入环境变量：`none`（默认）/ `user` / `global`。 |
 | `path=<dir>` | 安装目录（默认 `C:\BuildTools`）。 |
@@ -110,6 +111,12 @@ cargo run --release -- accept_license env=user path="D:\BuildTools"
 
 # Preview 渠道 + 指定版本 + 交叉编译到 ARM64
 cargo run --release -- accept_license preview_mode msvc=14.44.35207 sdk=10.0.26100.0 target=arm64
+
+# 一次安装同时支持 x64 与 x86
+cargo run --release -- accept_license target=x64+x86 path="D:\BuildTools"
+
+# 之后往只有 x64 的安装里补装 x86
+cargo run --release -- accept_license target=x64+x86 path="D:\BuildTools"
 ```
 
 构建可分发的单文件可执行程序：
@@ -135,14 +142,24 @@ cl /?
 cl /?
 ```
 
+多目标安装中这两个文件属于主目标（命令里排在最前的那个），每个额外目标另有一对：
+
+```bat
+C:\BuildTools\devcmd.bat
+C:\BuildTools\devcmd-x86.bat
+```
+
 ## 安装到非空目录
 
-与上游一致：直接拒绝。安装器要求目标目录不存在（且可创建）或者存在但为空。这保证便携工具链目录语义明确，也避免清理阶段误删无关文件。
+与上游一致：直接拒绝 —— 只有一个例外。安装器要求目标目录不存在（且可创建）、存在但为空，或者是**本工具、同一工具集发布版本、同一宿主的既有安装**；后者会被增量扩展：只下载并安装缺失的目标，已装目标原样保留。这个例外正是让已有的 `x64` 安装执行 `target=x64+x86` 变得廉价的原因。其他任何非空目录仍按「非空」拒绝，这保证便携工具链目录语义明确，也避免清理阶段误删无关文件。
+
+判定完全依据磁盘上的目录结构，不引入状态文件：某个目标只有在其 `bin\Host<host>\<target>` 工具**以及** `Lib\<sdk>\{ucrt,um}\<target>` 两个库目录都存在时才算已安装。版本比对刻意做得粗：目录里是显示版本（`14.44.35207`、`10.0.26100.0`），请求里是 manifest 版本（`14.44.17.14`、`26100`），因此工具集按 `major.minor`、SDK 按 build 段匹配。
 
 ## 与上游的关系
 
 - 上游：C11，单编译单元（`pbt.c` + `base.h`），Win32 `DialogBox` 界面，miniz，手写 JSON 扫描器，WinHTTP/WinINet 下载。
 - 本项目：行为一致，但拆分为可测试的 Rust 模块；用 `serde_json` 替代手写扫描器；用 `zip` 替代 miniz；用 CPUI 替代 Win32 对话框。
+- 上游一次安装只服务一个目标架构。本项目把请求的目标架构做并集装进同一个目录，并且可以在之后追加目标而无需重装其他目标；主目标保持上游的 `devcmd.bat` / `devcmd.ps1` 逐字节不变，环境变量也只描述主目标。
 - 上游仓库没有 license 文件。本项目仅发布 Rust 源码；下载得到的微软包仍受安装器展示的许可协议约束，协议地址来自官方 channel manifest。
 - 上游只识别 `Installers\`（反斜杠）作为 SDK 载荷前缀；而当前微软 manifest 的 SDK MSI 使用正斜杠（`Installers/Windows SDK Desktop Libs …`），只有 `.cab` 载荷使用反斜杠。本项目两种分隔符都接受，因为严格照搬只认反斜杠的写法会导致一个 SDK 安装器都不下载。
 

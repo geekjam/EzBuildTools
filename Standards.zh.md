@@ -114,7 +114,7 @@ CPUI 在帧处理输入时会重新运行 `App::ui`，因此 `ui()` 必须幂等
 - GUI 测试使用 `cpui::Offscreen` + `cpui::Context`：驱动 `input.pointer`、`input.pressed`、`input.released`，调用 `ctx.frame(&mut target, &mut app)`，然后断言 app 状态与 `ctx.accessibility()`。不打开窗口，可在 CI 中无头运行。
 - 每个缺陷修复都要新增或更新一个"修复前会失败"的测试。这是审查的门槛。
 - `.github/workflows/ci.yml` 在 `windows-latest` 上执行与本地完全相同的门槛，并设置 `CARGO_NET_OFFLINE: "true"`，让意外的网络访问直接失败而不是悄悄通过：`cargo fmt --all --check`、`cargo clippy --all-targets --locked -- -D warnings`、`cargo test --all-targets --locked`，最后 `cargo build --release --locked`。无 secrets、无矩阵、无 Windows 之外的平台。
-- 手动验证清单（保存在任务文件中，不进 CI）：空目录全新安装；非空目录安装（必须拒绝）；`list` 输出；`env=user` 后新开 shell 能看到 `cl`；`env=global` 需要提权；Preview 渠道安装；ARM64 交叉目标安装。
+- 手动验证清单（保存在任务文件中，不进 CI）：空目录全新安装；非空目录安装（必须拒绝）；`list` 输出；`env=user` 后新开 shell 能看到 `cl`；`env=global` 需要提权；Preview 渠道安装；ARM64 交叉目标安装；`target=x64+x86` 后分别编译两种目标；在既有 `x64` 安装上追加 `x86`。
 
 ## 11. 依赖
 
@@ -135,13 +135,15 @@ CPUI 在帧处理输入时会重新运行 `App::ui`，因此 `ui()` 必须幂等
 - CLI 参数、默认值，以及第 5 节的用户可见文案是**冻结**的。修改它们属于破坏性变更，需要在 `README.md` 中说明并新增任务条目。
 - 裸调用 `ezbuildtools.exe` 打开 GUI；**只要**带参数就走命令行。上游的 `gui` 参数已移除，因为窗口成了默认；上游「裸调用 = 控制台安装」也不再直接对应 —— 脚本至少要带一个参数。这是参数面上唯一的差异，且是有意为之（任务 006）。
 - 安装后的目录结构（`VC\Tools\MSVC\<ver>`、`Windows Kits\10\Include\<sdk>`、`devcmd.bat` / `devcmd.ps1`、`VC\Auxiliary\Build\vcvars*.bat`）同样冻结：现有构建脚本与 `nvcc` 兼容方案依赖它。
+- `target=` 接受 `+` 连接的列表（`target=x64+x86`）。第一个目标是**主目标**：它占用 `devcmd.bat` / `devcmd.ps1` 与环境变量，语义与单目标安装完全一致；每个额外目标追加 `devcmd-<arch>.bat` / `devcmd-<arch>.ps1`，主目标那一对保持上游逐字节不变（任务 008）。
+- 非空目录仍以冻结文案拒绝，**除非**它是本工具、同一工具集发布版本、同一宿主的既有安装，此时改为增量扩展（任务 007）。判定只读目录结构，从不使用状态文件：某个目标只有在其 `VC\Tools\MSVC\<ver>\bin\Host<host>\<target>` 与 `Windows Kits\10\Lib\<sdk>\{ucrt,um}\<target>` 都存在时才算已安装。比对刻意停在「发布」级 —— 目录里是显示版本（`14.44.35207`、`10.0.26100.0`），请求里是 manifest 版本（`14.44.17.14`、`26100`），且没有载荷记录二者映射 —— 因此工具集比 `major.minor`、SDK 比 build 段；不匹配即按「非空」拒绝。
 - SDK 载荷的 `Installers` 前缀同时接受两种分隔符（`Installers\` 与 `Installers/`）。上游只裁掉反斜杠，而当前 manifest 的 SDK MSI 全部使用正斜杠，严格照搬会一个 SDK 安装器都不下载，从而破坏安装的 SDK 部分。
 - `Path` 以 `REG_SZ` **或** `REG_EXPAND_SZ` 读回。上游只请求 `REG_SZ`，因此它自己第二次 `env=user` 运行时会读不到任何内容，把用户的 `PATH` 覆盖成 `%BUILD_TOOLS_BIN%`。接受两种类型是唯一差异，且保留已有条目。
 - 注册表写入失败是硬错误（`Error::Environment`）。上游忽略所有返回码，未提权的 `env=global` 会"成功"却什么都没写。
 
 ## 14. 有意偏离上游之处
 
-有五处上游行为**不**照搬，因为上游的写法是缺陷而非契约。每一条都是增量式的：上游能用的场景在这里同样能用。
+有六处上游行为**不**照搬，因为上游的写法是缺陷或限制而非契约。每一条都是增量式的：上游能用的场景在这里同样能用。
 
 | 上游 | 本项目 | 原因 |
 | --- | --- | --- |
@@ -150,3 +152,4 @@ CPUI 在帧处理输入时会重新运行 `App::ui`，因此 `ui()` 必须幂等
 | 忽略注册表写入失败 | 返回 `Error::Environment` | 未提权的 `env=global` 静默"成功"会掩盖一个坏掉的安装。 |
 | 探测文件夹后看 `GetLastError() == ERROR_ACCESS_DENIED` | 读取进程令牌的 `TokenElevation` | 该错误码对"只是不可写"的文件夹同样成立；令牌回答的才是真问题。 |
 | 以 `appid` 命名的隐藏消息窗口 | 带超时的命名互斥量 | 同样的单实例保证，无需窗口；第二个实例等待而不是退出。 |
+| 一次安装只服务一个目标架构 | 请求目标的并集，且可后续追加（`target=x64+x86`） | 同一目录服务多个目标；追加时只下载缺失部分。主目标保持上游脚本逐字节不变。 |

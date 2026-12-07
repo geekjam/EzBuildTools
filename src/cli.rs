@@ -15,7 +15,7 @@ use crate::options::{Arch, Channel, EnvMode, Options};
 
 /// The usage block, printed for `?` and for any unknown argument. Upstream exits with code 1.
 pub const USAGE: &str = "\
-usage: ezbuildtools.exe [list] [accept_license] [preview_mode] [msvc=MSVC version] [sdk=SDK version] [target=x64/x86/arm/arm64] [host=x64/x86/arm64] [env=none/user/global] [path=\"C:\\BuildTools\"]
+usage: ezbuildtools.exe [list] [accept_license] [preview_mode] [msvc=MSVC version] [sdk=SDK version] [target=x64/x86/arm/arm64[+...]] [host=x64/x86/arm64] [env=none/user/global] [path=\"C:\\BuildTools\"]
 
 Run without any argument to open the graphical installer.
 
@@ -24,7 +24,7 @@ Run without any argument to open the graphical installer.
 *preview_mode: install from the Preview channel, instead of the Release channel [default: Release channel]
 *msvc: which MSVC toolchain version to install [default: whatever is latest]
 *sdk: which Windows SDK version to install [default: whatever is latest]
-*target: target architecture [default: x64]
+*target: target architecture, or several joined with '+' (x64+x86) [default: x64]
 *host: host architecture [default: x64]
 *env: if supplied, then the installed path will be added to PATH environment variable, for the current user or for all users [default: none]
 *path: installation path [default: C:\\BuildTools]
@@ -59,7 +59,7 @@ pub fn parse(args: &[String]) -> Result<Command> {
                 } else if let Some(value) = arg.strip_prefix("sdk=") {
                     options.sdk = value.to_string();
                 } else if let Some(value) = arg.strip_prefix("target=") {
-                    options.target = Arch::parse_target(value).ok_or_else(|| {
+                    options.targets = Arch::parse_targets(value).ok_or_else(|| {
                         Error::Selection(crate::error::messages::invalid_target(value))
                     })?;
                 } else if let Some(value) = arg.strip_prefix("host=") {
@@ -138,7 +138,7 @@ pub fn install(options: Options) -> Result<()> {
     } else {
         core::prepare(&mut session, &fetcher, &mut emit, &cancel)?;
         print_request(&session.options);
-        core::check_destination(&session.options.path)?;
+        core::check_destination(&session.options.path, &session.options)?;
 
         if !session.options.accept_license {
             let license_url = session.channel_entry()?.urls.license_url.clone();
@@ -158,7 +158,7 @@ fn print_request(options: &Options) {
     println!("Preview channel: {}", options.channel == Channel::Preview);
     println!("MSVC version: {}", options.msvc);
     println!("SDK version: {}", options.sdk);
-    println!("Target arch: {}", options.target.as_str());
+    println!("Target arch: {}", options.targets_display());
     println!("Host arch: {}", options.host.as_str());
     println!("Install path: {}", options.path_display());
 }
@@ -280,10 +280,37 @@ mod tests {
         assert_eq!(options.channel, Channel::Preview);
         assert_eq!(options.msvc, "14.44.35207");
         assert_eq!(options.sdk, "10.0.26100.0");
-        assert_eq!(options.target, Arch::Arm64);
+        assert_eq!(options.targets, vec![Arch::Arm64]);
         assert_eq!(options.host, Arch::X86);
         assert_eq!(options.env, EnvMode::User);
         assert_eq!(options.path, std::path::PathBuf::from(r"D:\BuildTools"));
+    }
+
+    #[test]
+    fn a_plus_separated_target_list_parses() {
+        let Command::Install(options) = parse(&args(&["target=x64+x86"])).unwrap() else {
+            panic!("expected an install command");
+        };
+        assert_eq!(options.targets, vec![Arch::X64, Arch::X86]);
+        assert_eq!(options.primary_target(), Arch::X64);
+
+        for bad in ["target=x64+", "target=x64+mips", "target=+"] {
+            let error = parse(&args(&[bad])).unwrap_err();
+            assert!(
+                matches!(error, Error::Selection(_)),
+                "{bad} must be refused"
+            );
+        }
+        assert_eq!(
+            parse(&args(&["target=x64+mips"])).unwrap_err().to_string(),
+            "Invalid target architecture: x64+mips"
+        );
+    }
+
+    #[test]
+    fn the_usage_block_documents_the_combination() {
+        assert!(USAGE.contains("x64/x86/arm/arm64[+...]"), "{USAGE}");
+        assert!(USAGE.contains("x64+x86"));
     }
 
     #[test]
@@ -328,6 +355,7 @@ mod tests {
             install_path: std::path::PathBuf::from(r"C:\BuildTools"),
             msvc_version: "14.44.35207".to_string(),
             sdk_version: "10.0.26100.0".to_string(),
+            targets: vec![Arch::X64],
             relogin_required: None,
         };
         assert_eq!(
