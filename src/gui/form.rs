@@ -8,12 +8,16 @@
 use cpui::{FileDialog, FileDialogOutcome, Ui};
 
 use crate::core::paths;
-use crate::gui::app::GuiApp;
+use crate::gui::app::{GuiApp, TARGET_CHOICES};
 use crate::options::{Arch, Channel, EnvMode};
 
 /// The elevation hint, matching the frozen message minus its advice clause.
 const ELEVATION_HINT: &str =
     "No access to the destination folder, try running this program as administrator.";
+
+/// Shown when the destination is an existing install this run will extend.
+const INCREMENTAL_HINT: &str =
+    "Existing installation found: only the missing targets and payloads will be installed.";
 
 /// The destination probe's outcome, computed by [`refresh_destination`] and kept on the app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +32,9 @@ pub enum DestinationState {
     NeedsAdmin,
     /// The folder is missing and cannot be created.
     CannotCreate,
+    /// The folder holds an install of the same toolset and host: the run extends it instead of
+    /// refusing it (`Standards.md` §13).
+    Incremental,
 }
 
 /// The key of the folder picker, so its outcome can be read back.
@@ -85,26 +92,35 @@ fn architecture_row(ui: &mut Ui<'_>, app: &mut GuiApp) {
         (Arch::X86, "x86"),
         (Arch::Arm64, "arm64"),
     ];
-    let targets = [
-        (Arch::X64, "x64"),
-        (Arch::X86, "x86"),
-        (Arch::Arm, "arm"),
-        (Arch::Arm64, "arm64"),
-    ];
     ui.row().w_fill().gap(12).children(|ui| {
         ui.field("Host").children(|ui| {
             ui.select(&mut app.host, &hosts).w_fill();
         });
         ui.field("Target").children(|ui| {
-            ui.select(&mut app.target, &targets).w_fill();
+            let choices: Vec<(String, &str)> = TARGET_CHOICES
+                .iter()
+                .map(|(value, label)| ((*value).to_string(), *label))
+                .collect();
+            if ui.select(&mut app.target, &choices).w_fill().changed() {
+                // Whether the destination can be extended depends on the targets.
+                app.request_destination_probe();
+            }
         });
     });
+    if let Some(targets) = Arch::parse_targets(&app.target)
+        && targets.len() > 1
+    {
+        ui.text(
+            "Multiple targets: devcmd.bat uses the first one, the others have devcmd-<arch>.bat.",
+        )
+        .muted();
+    }
 }
 
-/// The destination text field, its browse button and the elevation hint.
+/// The destination text field, its browse button, and the elevation / incremental hints.
 fn destination_row(ui: &mut Ui<'_>, app: &mut GuiApp) {
     ui.field("Destination")
-        .description("Must be missing or empty.")
+        .description("Missing or empty, or an existing install to extend.")
         .children(|ui| {
             ui.row().w_fill().gap(8).children(|ui| {
                 if ui.text_input(&mut app.path).w_fill().changed() {
@@ -129,6 +145,9 @@ fn destination_row(ui: &mut Ui<'_>, app: &mut GuiApp) {
     };
     if app.elevation_hint {
         ui.text(ELEVATION_HINT).text_color(warning);
+    }
+    if app.incremental_hint {
+        ui.text(INCREMENTAL_HINT).muted();
     }
     if let Some(error) = &app.form_error {
         ui.text(error.clone()).text_color(danger);
@@ -189,11 +208,29 @@ fn actions_row(ui: &mut Ui<'_>, app: &mut GuiApp) {
     });
 }
 
-/// Probes `path` for the form: usable, full, or needing elevation.
-pub fn probe(path: &str) -> DestinationState {
+/// Probes `path` for the form: usable, full, needing elevation, or an install to extend.
+pub fn probe(path: &str, msvc: &str, sdk: &str, host: Arch, targets: &[Arch]) -> DestinationState {
     let path = std::path::Path::new(path.trim().trim_matches('"'));
     if path.as_os_str().is_empty() {
         return DestinationState::CannotCreate;
+    }
+    // A non-empty folder is only acceptable when it is one of our own installs of the same release
+    // and host; `mode` is the same answer the installer will act on.
+    let options = crate::options::Options {
+        msvc: msvc.to_string(),
+        sdk: sdk.to_string(),
+        host,
+        targets: targets.to_vec(),
+        ..crate::options::Options::default()
+    };
+    match crate::core::install::installed::mode(path, &options) {
+        crate::core::install::installed::InstallMode::Add { .. } => {
+            return DestinationState::Incremental;
+        }
+        crate::core::install::installed::InstallMode::Conflict(_) => {
+            return DestinationState::NotEmpty;
+        }
+        crate::core::install::installed::InstallMode::Fresh => {}
     }
     match paths::probe_destination(path) {
         Ok(()) => DestinationState::Ready,
@@ -230,10 +267,18 @@ mod tests {
         path
     }
 
+    /// The probe with the default request: `x64`, latest versions not resolved yet.
+    fn default_probe(path: &str) -> DestinationState {
+        probe(path, "", "", Arch::X64, &[Arch::X64])
+    }
+
     #[test]
     fn a_missing_destination_is_ready_and_leaves_no_folder() {
         let path = scratch("missing");
-        assert_eq!(probe(&path.display().to_string()), DestinationState::Ready);
+        assert_eq!(
+            default_probe(&path.display().to_string()),
+            DestinationState::Ready
+        );
         assert!(!path.exists());
     }
 
@@ -243,7 +288,7 @@ mod tests {
         std::fs::create_dir_all(&path).unwrap();
         std::fs::write(path.join("stale.txt"), "x").unwrap();
         assert_eq!(
-            probe(&path.display().to_string()),
+            default_probe(&path.display().to_string()),
             DestinationState::NotEmpty
         );
         let _ = std::fs::remove_dir_all(&path);
@@ -255,7 +300,7 @@ mod tests {
         std::fs::write(&file, "x").unwrap();
         let child = file.join("child");
         assert_eq!(
-            probe(&child.display().to_string()),
+            default_probe(&child.display().to_string()),
             DestinationState::CannotCreate
         );
         let _ = std::fs::remove_file(&file);
@@ -263,14 +308,14 @@ mod tests {
 
     #[test]
     fn an_empty_path_is_reported_without_touching_the_disk() {
-        assert_eq!(probe("   "), DestinationState::CannotCreate);
+        assert_eq!(default_probe("   "), DestinationState::CannotCreate);
     }
 
     #[test]
     fn a_quoted_path_is_probed_without_its_quotes() {
         let path = scratch("quoted");
         assert_eq!(
-            probe(&format!("\"{}\"", path.display())),
+            default_probe(&format!("\"{}\"", path.display())),
             DestinationState::Ready
         );
     }

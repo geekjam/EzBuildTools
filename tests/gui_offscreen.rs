@@ -13,7 +13,7 @@ use ezbuildtools::error::ErrorReport;
 use ezbuildtools::event::{Event, Outcome, Stage};
 use ezbuildtools::gui::app::{GuiApp, Phase};
 use ezbuildtools::gui::form::DestinationState;
-use ezbuildtools::options::Options;
+use ezbuildtools::options::{Arch, Options};
 
 const CHANNEL_RELEASE: &str = include_str!("fixtures/channel.release.json");
 const CHANNEL_PREVIEW: &str = include_str!("fixtures/channel.preview.json");
@@ -223,6 +223,7 @@ fn a_successful_outcome_shows_the_advice_for_the_environment_mode() {
         install_path: std::path::PathBuf::from(r"C:\BuildTools"),
         msvc_version: "14.44.35207".to_string(),
         sdk_version: "10.0.26100.0".to_string(),
+        targets: vec![Arch::X64],
         relogin_required: Some(ezbuildtools::event::Relogin::Reboot),
     }));
     let driver = Driver::new(app);
@@ -230,6 +231,67 @@ fn a_successful_outcome_shows_the_advice_for_the_environment_mode() {
     assert!(driver.has_label("EzBuildTools was installed successfully."));
     assert!(driver.has_label("Please reboot the machine to finish installation."));
     assert!(driver.has_label("MSVC 14.44.35207 · Windows SDK 10.0.26100.0"));
+}
+
+#[test]
+fn the_target_dropdown_offers_the_x64_x86_combination() {
+    let mut driver = Driver::new(form_app());
+    assert_eq!(driver.node(Role::ComboBox, "Target").value(), Some("x64"));
+
+    driver.click(Role::ComboBox, "Target");
+    driver.frame();
+    assert!(
+        driver.has_label("x64 + x86"),
+        "the combination is one of the choices"
+    );
+
+    driver.click(Role::ListBoxOption, "x64 + x86");
+    driver.frame();
+    assert_eq!(driver.app.target, "x64+x86");
+    assert_eq!(
+        driver.app.requested_options().targets,
+        vec![Arch::X64, Arch::X86]
+    );
+    assert!(
+        driver.has_label(
+            "Multiple targets: devcmd.bat uses the first one, the others have devcmd-<arch>.bat."
+        ),
+        "the form explains where the extra scripts are"
+    );
+}
+
+#[test]
+fn an_existing_install_shows_the_incremental_hint_and_stays_installable() {
+    let mut app = form_app();
+    app.license_accepted = true;
+    app.apply_destination(DestinationState::Incremental);
+    let driver = Driver::new(app);
+
+    assert!(
+        driver.has_label(
+            "Existing installation found: only the missing targets and payloads will be installed."
+        ),
+        "the hint explains that the folder will be extended"
+    );
+    assert!(
+        !driver.node(Role::Button, "Install").is_disabled(),
+        "an extendable destination is installable"
+    );
+}
+
+#[test]
+fn the_result_lists_every_installed_target() {
+    let mut app = form_app();
+    app.phase = Phase::Done;
+    app.apply_event(Event::Finished(Outcome {
+        install_path: std::path::PathBuf::from(r"C:\BuildTools"),
+        msvc_version: "14.44.35207".to_string(),
+        sdk_version: "10.0.26100.0".to_string(),
+        targets: vec![Arch::X64, Arch::X86],
+        relogin_required: None,
+    }));
+    let driver = Driver::new(app);
+    assert!(driver.has_label("Targets: x64, x86"));
 }
 
 #[test]

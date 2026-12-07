@@ -60,7 +60,8 @@ pub fn show(ui: &mut Ui<'_>, app: &mut GuiApp) {
         });
 }
 
-/// The success message, the versions, and the advice when environment variables were written.
+/// The success message, the versions, the targets, and the advice when environment variables were
+/// written.
 fn success(ui: &mut Ui<'_>, outcome: &Outcome) {
     ui.heading("EzBuildTools was installed successfully.");
     ui.text(format_args!(
@@ -69,6 +70,11 @@ fn success(ui: &mut Ui<'_>, outcome: &Outcome) {
         sdk = outcome.sdk_version
     ))
     .muted();
+    if !outcome.targets.is_empty() {
+        let targets: Vec<&str> = outcome.targets.iter().map(|arch| arch.as_str()).collect();
+        ui.text(format_args!("Targets: {}", targets.join(", ")))
+            .muted();
+    }
     ui.text(format_args!(
         "Installed to {}",
         outcome.install_path.display()

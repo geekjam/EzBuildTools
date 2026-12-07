@@ -31,6 +31,18 @@ use crate::options::{Arch, Channel, EnvMode, Options};
 /// How many log lines the progress view keeps (`Standards.md` §9).
 pub const LOG_LINES: usize = 500;
 
+/// The target dropdown: a preset list, so more than one architecture can be asked for at once.
+///
+/// The value is the request spelling (`x64+x86`), which is what the dropdown stores and what
+/// [`crate::options::Arch::parse_targets`] reads back.
+pub const TARGET_CHOICES: [(&str, &str); 5] = [
+    ("x64", "x64"),
+    ("x86", "x86"),
+    ("arm", "arm"),
+    ("arm64", "arm64"),
+    ("x64+x86", "x64 + x86"),
+];
+
 /// The shortest gap between two redraw requests from the worker: about 30 per second, which is the
 /// ceiling `Standards.md` §4.5 sets. A frame drains everything queued, so coalescing loses nothing.
 const WAKE_INTERVAL: Duration = Duration::from_millis(33);
@@ -78,8 +90,10 @@ pub struct GuiApp {
     pub sdk_choices: Vec<(String, String)>,
     /// The chosen SDK version.
     pub sdk: String,
-    /// The chosen target architecture.
-    pub target: Arch,
+    /// The chosen target architecture. The dropdown shows a preset list that can hold more than one
+    /// target (`x64+x86`), so the value is kept as the request spelling and parsed into
+    /// [`Options::targets`](crate::options::Options::targets) when the form is submitted.
+    pub target: String,
     /// The chosen host architecture.
     pub host: Arch,
     /// The destination folder, edited as text.
@@ -92,6 +106,8 @@ pub struct GuiApp {
     pub license_url: String,
     /// Whether the destination needs administrator rights.
     pub elevation_hint: bool,
+    /// Whether the destination is an existing install this run will extend.
+    pub incremental_hint: bool,
     /// The last destination probe's outcome; the form refuses the ones that cannot be installed.
     pub destination: DestinationState,
     /// Why the form cannot be submitted, when it cannot; also the result view's shell error.
@@ -136,13 +152,14 @@ impl GuiApp {
             msvc: options.msvc.clone(),
             sdk_choices: Vec::new(),
             sdk: options.sdk.clone(),
-            target: options.target,
+            target: options.targets_display(),
             host: options.host,
             path: options.path_display(),
             env: options.env,
             license_accepted: options.accept_license,
             license_url: String::new(),
             elevation_hint: false,
+            incremental_hint: false,
             destination: DestinationState::Unknown,
             form_error: None,
             catalog: None,
@@ -177,7 +194,7 @@ impl GuiApp {
             channel: self.channel,
             msvc: self.msvc.clone(),
             sdk: self.sdk.clone(),
-            target: self.target,
+            targets: Arch::parse_targets(&self.target).unwrap_or_else(|| vec![Arch::X64]),
             host: self.host,
             path: PathBuf::from(self.path.trim().trim_matches('"')),
             env: self.env,
@@ -291,13 +308,20 @@ impl GuiApp {
     }
 
     /// Probes the current destination on a short-lived thread, so `ui()` never touches the disk.
+    ///
+    /// The probe needs the versions and the host as well: whether a non-empty folder is an install
+    /// that can be extended depends on them (`Standards.md` §13).
     pub fn request_destination_probe(&mut self) {
         let path = self.path.clone();
+        let msvc = self.msvc.clone();
+        let sdk = self.sdk.clone();
+        let host = self.host;
+        let targets = Arch::parse_targets(&self.target).unwrap_or_else(|| vec![Arch::X64]);
         let waker = self.waker.clone();
         let (sender, receiver) = mpsc::channel();
         self.probe = Some(receiver);
         std::thread::spawn(move || {
-            let state = form::probe(&path);
+            let state = form::probe(&path, &msvc, &sdk, host, &targets);
             let _ = sender.send(state);
             if let Some(waker) = waker {
                 waker.wake();
@@ -391,18 +415,21 @@ impl GuiApp {
         }
     }
 
-    /// Applies a destination probe's outcome to the elevation hint, the install gate and the error.
+    /// The destination probe's outcome to the elevation hint, the incremental hint, the install gate
+    /// and the error.
     pub fn apply_destination(&mut self, state: DestinationState) {
         self.destination = state;
         self.elevation_hint = state == DestinationState::NeedsAdmin;
+        self.incremental_hint = state == DestinationState::Incremental;
         self.form_error = match state {
             DestinationState::NotEmpty => Some("Destination folder is not empty.".to_string()),
             DestinationState::CannotCreate => {
                 Some("Destination folder cannot be made.".to_string())
             }
-            DestinationState::Ready | DestinationState::NeedsAdmin | DestinationState::Unknown => {
-                None
-            }
+            DestinationState::Ready
+            | DestinationState::NeedsAdmin
+            | DestinationState::Incremental
+            | DestinationState::Unknown => None,
         };
     }
 
@@ -489,6 +516,7 @@ fn run_elevated(options: Options, sender: &mpsc::Sender<Message>, waker: &Waker)
                     .as_ref()
                     .map(|it| it.sdk.clone())
                     .unwrap_or_default(),
+                targets: options.targets.clone(),
                 relogin_required: options.env.relogin(),
             }));
         }
@@ -514,7 +542,7 @@ pub fn elevated_arguments(options: &Options) -> Vec<String> {
     }
     arguments.push(format!("msvc={}", options.msvc));
     arguments.push(format!("sdk={}", options.sdk));
-    arguments.push(format!("target={}", options.target.as_str()));
+    arguments.push(format!("target={}", options.targets_display()));
     arguments.push(format!("host={}", options.host.as_str()));
     arguments.push(format!("env={}", options.env.as_str()));
     arguments.push(format!("path={}", options.path_display()));
@@ -662,14 +690,28 @@ mod tests {
     fn the_requested_options_follow_the_form() {
         let mut app = app();
         app.path = r#" "D:\BuildTools" "#.to_string();
-        app.target = Arch::Arm64;
+        app.target = "arm64".to_string();
         app.env = EnvMode::User;
         app.msvc = "14.44.17.14".to_string();
         app.sdk = "26100".to_string();
         let options = app.requested_options();
         assert_eq!(options.path, PathBuf::from(r"D:\BuildTools"));
-        assert_eq!(options.target, Arch::Arm64);
+        assert_eq!(options.targets, vec![Arch::Arm64]);
         assert_eq!(options.env, EnvMode::User);
+    }
+
+    #[test]
+    fn the_target_dropdown_round_trips_the_combination() {
+        let mut app = app();
+        assert_eq!(app.target, "x64");
+        app.target = "x64+x86".to_string();
+        assert_eq!(app.requested_options().targets, vec![Arch::X64, Arch::X86]);
+        assert!(
+            TARGET_CHOICES
+                .iter()
+                .any(|(value, label)| *value == "x64+x86" && *label == "x64 + x86"),
+            "the dropdown offers the combination"
+        );
     }
 
     #[test]
@@ -751,7 +793,7 @@ mod tests {
             channel: Channel::Preview,
             msvc: "14.44.17.14".to_string(),
             sdk: "26100".to_string(),
-            target: Arch::Arm64,
+            targets: vec![Arch::Arm64],
             host: Arch::X86,
             path: PathBuf::from(r"C:\Build Tools"),
             env: EnvMode::User,
@@ -770,11 +812,40 @@ mod tests {
         ] {
             assert!(arguments.contains(&expected.to_string()), "{expected}");
         }
+        // A multi-target request survives the elevation hand-off.
+        let combined = Options {
+            targets: vec![Arch::X64, Arch::X86],
+            ..options.clone()
+        };
+        assert!(
+            elevated_arguments(&combined).contains(&"target=x64+x86".to_string()),
+            "the elevated child must be asked for both targets"
+        );
         assert_eq!(
             arguments.last().map(String::as_str),
             Some(r#"path=C:\Build Tools"#)
         );
         assert!(!arguments.contains(&"gui".to_string()));
+    }
+
+    #[test]
+    fn an_incremental_probe_clears_the_error_and_shows_the_hint() {
+        let mut app = app();
+        app.msvc_choices = vec![("14.44.17.14".to_string(), "14.44.17.14".to_string())];
+        app.sdk_choices = vec![("26100".to_string(), "26100".to_string())];
+        app.msvc = "14.44.17.14".to_string();
+        app.sdk = "26100".to_string();
+        app.license_accepted = true;
+        app.apply_destination(DestinationState::Incremental);
+        assert!(app.incremental_hint);
+        assert!(!app.elevation_hint);
+        assert!(app.form_error.is_none());
+        assert!(
+            app.can_install(),
+            "an extendable destination is installable"
+        );
+        app.apply_destination(DestinationState::Ready);
+        assert!(!app.incremental_hint);
     }
 
     #[test]
