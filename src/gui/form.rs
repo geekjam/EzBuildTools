@@ -44,16 +44,20 @@ const FOLDER_DIALOG: &str = "destination";
 pub fn show(ui: &mut Ui<'_>, app: &mut GuiApp) {
     ui.container(cpui::Style::column().p(20).gap(14).fill())
         .children(|ui| {
-            ui.heading("EzBuildTools");
-            ui.text("A portable MSVC toolchain and Windows SDK, without Visual Studio.")
-                .muted();
+            // The fields scroll, so the actions below stay visible however many hint lines appear:
+            // a destination that needs elevation, an install to extend, or an error.
+            ui.scroll().fill().gap(14).children(|ui| {
+                ui.heading("EzBuildTools");
+                ui.text("A portable MSVC toolchain and Windows SDK, without Visual Studio.")
+                    .muted();
 
-            channel_row(ui, app);
-            version_row(ui, app);
-            architecture_row(ui, app);
-            destination_row(ui, app);
-            environment_row(ui, app);
-            license_row(ui, app);
+                channel_row(ui, app);
+                version_row(ui, app);
+                architecture_row(ui, app);
+                destination_row(ui, app);
+                environment_row(ui, app);
+                license_row(ui, app);
+            });
             actions_row(ui, app);
         });
 }

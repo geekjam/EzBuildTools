@@ -15,7 +15,9 @@
 //! * [`relaunch_elevated`] is upstream's `ShellExecuteEx` with the `runas` verb, waiting for the
 //!   child and returning its exit code;
 //! * [`InstanceGuard`] is `appid_instance_guard`: one installer per session, with the second one
-//!   waiting for the first to finish instead of interfering with it.
+//!   waiting for the first to finish instead of interfering with it;
+//! * [`fix_window_styles`] is the fixed-dialog half of CPUI's `resizable(false)`, which on Windows
+//!   only drops the resize border and leaves the maximize box.
 
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
@@ -23,17 +25,22 @@ use std::path::Path;
 use std::process::Command;
 
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0,
+    CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, WAIT_ABANDONED, WAIT_OBJECT_0,
 };
 use windows_sys::Win32::Security::{
     GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation,
 };
 use windows_sys::Win32::System::Threading::{
-    CreateMutexW, GetCurrentProcess, GetExitCodeProcess, INFINITE, OpenProcessToken, ReleaseMutex,
-    WaitForSingleObject,
+    CreateMutexW, GetCurrentProcess, GetCurrentProcessId, GetExitCodeProcess, INFINITE,
+    OpenProcessToken, ReleaseMutex, WaitForSingleObject,
 };
 use windows_sys::Win32::UI::Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW};
-use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    EnableMenuItem, FindWindowW, GWL_STYLE, GetSystemMenu, GetWindowLongPtrW,
+    GetWindowThreadProcessId, MF_BYCOMMAND, MF_GRAYED, SC_MAXIMIZE, SC_SIZE, SW_SHOWNORMAL,
+    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW,
+    SetWindowPos, WS_MAXIMIZEBOX, WS_THICKFRAME,
+};
 
 use crate::error::{Error, Result};
 
@@ -47,6 +54,14 @@ pub const RELAUNCH_MARKER: &str = "!";
 pub const INSTANCE_MUTEX: &str = "EzBuildTools:installer";
 /// How long a second instance waits for the first before giving up.
 pub const INSTANCE_WAIT: std::time::Duration = std::time::Duration::from_secs(600);
+/// How often [`fix_window_styles`] looks for the window before giving up.
+const WINDOW_POLL: std::time::Duration = std::time::Duration::from_millis(10);
+/// How many of those polls fit in five seconds, far longer than creating the window takes.
+const WINDOW_POLLS: usize = 500;
+/// How many polls the fix keeps re-checking after the window appears. winit rewrites the whole
+/// window style once more when it shows the window, which would restore the maximize box if the fix
+/// landed before that; two seconds covers the startup sequence with room to spare.
+const WINDOW_SETTLE: usize = 200;
 
 /// Runs `program` with `args` and waits, propagating a non-zero exit code as [`Error::Msi`].
 pub fn run_and_wait(program: &Path, args: &[&str]) -> Result<()> {
@@ -133,6 +148,90 @@ pub fn detach_console() {
     unsafe {
         windows_sys::Win32::System::Console::FreeConsole();
     }
+}
+
+/// Turns the window titled `title` into a fixed dialog: no maximize box and no resize border.
+///
+/// CPUI 0.1.4 has no switch for the maximize box: `resizable(false)` only removes
+/// `WS_THICKFRAME`, and Windows still maximizes on a title-bar double-click. The window's styles
+/// and system menu are adjusted as soon as it exists, which is what leaves a fixed dialog with its
+/// caption, minimize and close boxes. Intended to run on a short-lived thread started before the
+/// window is created; it gives up quietly after [`WINDOW_POLLS`] polls, so a window that never
+/// appears (or never gets fixed) costs one thread and leaves the app fully usable.
+///
+/// Fails silently: nothing the window shows depends on this succeeding.
+pub fn fix_window_styles(title: &str) {
+    let Ok(title) = wide(OsStr::new(title)) else {
+        return;
+    };
+    for _ in 0..WINDOW_POLLS {
+        // SAFETY: the class name is null, the documented "any class" value, and `title` is the
+        // NUL-terminated wide buffer built above, which outlives the call. Only the handle is read.
+        let window = unsafe { FindWindowW(std::ptr::null(), title.as_ptr()) };
+        if !window.is_null() && is_this_process(window) {
+            // Keep checking for a moment: winit applies the window's own styles when it first
+            // shows it, which is after the handle already exists. Re-applying is idempotent and
+            // writes only when the style actually changed back.
+            for _ in 0..WINDOW_SETTLE {
+                fix_styles(window);
+                std::thread::sleep(WINDOW_POLL);
+            }
+            return;
+        }
+        std::thread::sleep(WINDOW_POLL);
+    }
+}
+
+/// Whether `window` belongs to this process, so a same-titled window of another process is left
+/// alone.
+fn is_this_process(window: HWND) -> bool {
+    let mut process = 0_u32;
+    // SAFETY: `window` came from `FindWindowW`; `process` is a valid out-pointer for the id it
+    // writes, and `GetCurrentProcessId` only reads a process id and cannot fail.
+    unsafe {
+        GetWindowThreadProcessId(window, &mut process);
+        process == GetCurrentProcessId()
+    }
+}
+
+/// Clears the maximize and resize styles of `window` and greys the matching system menu entries.
+///
+/// Idempotent: when the style already lacks both bits it does nothing, so re-checking the window
+/// while it settles costs a read and no redraw.
+fn fix_styles(window: HWND) {
+    // SAFETY: `window` is a live top-level window of this process (checked by `is_this_process`);
+    // the style read below only reads `GWL_STYLE`.
+    let style = unsafe { GetWindowLongPtrW(window, GWL_STYLE) as usize };
+    let fixed = style_without_maximize_and_resize(style);
+    if fixed == style {
+        return;
+    }
+    // SAFETY: as above; the write uses the same `GWL_STYLE` index as the read, the menu handle
+    // comes from the window itself and is null-checked, and `SetWindowPos` only tells the window to
+    // re-read its frame, with every position and size change suppressed.
+    unsafe {
+        SetWindowLongPtrW(window, GWL_STYLE, fixed as isize);
+        let menu = GetSystemMenu(window, 0);
+        if !menu.is_null() {
+            EnableMenuItem(menu, SC_MAXIMIZE, MF_BYCOMMAND | MF_GRAYED);
+            EnableMenuItem(menu, SC_SIZE, MF_BYCOMMAND | MF_GRAYED);
+        }
+        SetWindowPos(
+            window,
+            std::ptr::null_mut(),
+            0,
+            0,
+            0,
+            0,
+            SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+    }
+}
+
+/// The style bits of a fixed dialog: the maximize box and the resize border cleared, the caption,
+/// system menu and minimize box kept.
+fn style_without_maximize_and_resize(style: usize) -> usize {
+    style & !(WS_MAXIMIZEBOX as usize | WS_THICKFRAME as usize)
 }
 
 /// Whether this process runs with an elevated token.
@@ -335,7 +434,25 @@ fn wide(value: &OsStr) -> Result<Vec<u16>> {
 
 #[cfg(test)]
 mod tests {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{WS_CAPTION, WS_MINIMIZEBOX, WS_SYSMENU};
+
     use super::*;
+
+    #[test]
+    fn a_fixed_window_keeps_its_caption_and_loses_the_maximize_box() {
+        let style =
+            (WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_THICKFRAME) as usize;
+        let fixed = style_without_maximize_and_resize(style);
+        assert_eq!(fixed & WS_MAXIMIZEBOX as usize, 0, "no maximize box");
+        assert_eq!(fixed & WS_THICKFRAME as usize, 0, "no resize border");
+        for kept in [WS_CAPTION, WS_SYSMENU, WS_MINIMIZEBOX] {
+            assert_eq!(
+                fixed & kept as usize,
+                kept as usize,
+                "the title bar control {kept:#x} stays"
+            );
+        }
+    }
 
     #[test]
     fn a_successful_child_reports_success() {

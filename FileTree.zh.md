@@ -102,7 +102,7 @@ EzBuildTools/
 
 | 路径 | 作用 | 上游对应 |
 | --- | --- | --- |
-| `src/gui/mod.rs` | `cpui::run(Options::new("EzBuildTools").size(…), GuiApp::new(options))`；CPUI 入口与 `App` trait 装配。 | `DialogBox` + `dialog_proc` |
+| `src/gui/mod.rs` | `window_options()`（760×640、`min_size(600, 420)`、`resizable(false)`、`assets/window.png` 图标）与 `cpui::run(…, GuiApp::new(options))`；CPUI 入口、`App` trait 装配、控制台摘除，以及启动后调用 `core::process::fix_window_styles` 的短命线程（固定窗口无最大化按钮）。 | `DialogBox` + `dialog_proc` |
 | `src/gui/app.rs` | `GuiApp` 状态机：`Loading` → `Form` → `Running` → `Done` / `Failed`。持有工作线程 `JoinHandle`、事件 `Receiver`、`Waker`、日志缓冲与取消标志；在 `ui()` 开头排空事件。目标保存为 `TARGET_CHOICES` 里的请求写法（`x64` … `x64+x86`）；`incremental_hint` 标记将被增量扩展的目录。 | `download_service_*`、以子进程重启自身的握手流程 |
 | `src/gui/form.rs` | 表单视图：渠道开关、MSVC/SDK 下拉框、host 下拉框、target 下拉框（含 `x64 + x86`）、目标路径输入、`FileDialog::open_folder()` 浏览按钮、带可点击链接的许可勾选框、受勾选控制的安装按钮、提权提示、增量安装提示。`probe()` 在可写性探测之前先问 `installed::mode`，因此可扩展目录返回 `Incremental` 而不是 `NotEmpty`。 | `dialog_refill`、`dialog_path_update`、`dialog_proc` 控件处理 |
 | `src/gui/progress.rs` | 进度视图：阶段标签、当前文件标签、确定/不确定进度条、可滚动日志列表、取消按钮。 | `download_service` 状态图标与控制台输出 |
@@ -129,7 +129,7 @@ EzBuildTools/
 | `src/core/install/cleanup.rs` | 按上游顺序删除文档列表：`VC\Redist`、顶层 `.msi` / `DIA%20SDK` / `Common7`、`Auxiliary`、每个目标的 onecore/store/uwp/enclave、`Catalogs`、`DesignTime`、`chpe`、`ucrt_enclave`、目标并集之外的 `Lib\{ucrt,um}` 子目录、结尾不是宿主架构的 `Host*` 目录、非宿主 `bin` 目录、每个目标的 `vctip.exe` 与工作区。`ArchMatch::{Equals,EndsWith}` 与 `prune_arch_folders_keep` 把上游过滤规则变得可测；所有删除都容忍缺失。 | "Cleanup…" 块 |
 | `src/core/install/installed.rs` | 从目录结构读出现有安装：`detect` 找出工具集与 SDK 的显示版本、宿主与各目标目录，`mode` 把它变成 `InstallMode::{Fresh, Add { complete, missing }, Conflict}` —— 工具集发布级（`major.minor`）与 SDK build 段相同、宿主相同才放行。`verify_targets` 校验增量 pass 把新目标留在了 `devcmd` 指向的版本目录里。没有状态文件：目录本身就是状态。 | `is_folder_empty` 加 `start()` 的目标分支（扩展） |
 | `src/core/env.rs` | `Environment::new` 由安装目录与两个版本构造八个值；`write` 写入 `HKCU\Environment` 或 `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment`，然后仅当没有条目等于 `%BUILD_TOOLS_BIN%` 时以 `REG_EXPAND_SZ` 向 `Path` 追加，并修剪两端多余的 `;`。`append_build_tools_bin` 是纯函数规则。 | `env_set` 与 `Path` 处理块 |
-| `src/core/process.rs` | 子进程 `run_and_wait`（用于 `msiexec.exe`）、shell `open` 动词（`open_url`、`open_folder`）、GUI 模式的 `detach_console`（`FreeConsole`）、提权检测 `is_elevated`（`OpenProcessToken` + `TokenElevation`）、`relaunch_elevated`（`ShellExecuteExW` + `runas`，等待并返回子进程退出码）、`quote_arguments`（`CommandLineToArgvW` 规则）与 `InstanceGuard`（带超时的命名互斥量）。每个 `unsafe` 块都带 `// SAFETY:` 说明。 | `SHELLEXECUTEINFO` 块、`appid_instance_guard`、`is_admin` 探测 |
+| `src/core/process.rs` | 子进程 `run_and_wait`（用于 `msiexec.exe`）、shell `open` 动词（`open_url`、`open_folder`）、GUI 模式的 `detach_console`（`FreeConsole`）、`fix_window_styles`（清掉 `WS_MAXIMIZEBOX`/`WS_THICKFRAME` 并把 `SC_MAXIMIZE`/`SC_SIZE` 置灰，即 `resizable(false)` 的固定对话框补全）、提权检测 `is_elevated`（`OpenProcessToken` + `TokenElevation`）、`relaunch_elevated`（`ShellExecuteExW` + `runas`，等待并返回子进程退出码）、`quote_arguments`（`CommandLineToArgvW` 规则）与 `InstanceGuard`（带超时的命名互斥量）。每个 `unsafe` 块都带 `// SAFETY:` 说明。 | `SHELLEXECUTEINFO` 块、`appid_instance_guard`、`is_admin` 探测 |
 | `src/core/paths.rs` | 按上游顺序校验目标目录（`is_folder_empty`、`ensure_destination`）、GUI 提权提示背后的 `can_write` 探测，以及针对不可信 manifest 文件名的 `reject_unsafe_relative`。 | `is_folder_empty`、`dialog_path_update` |
 | `src/core/temp.rs` | `default_workspace()`（`%TEMP%\BuildTools`）、容忍已存在的 `create`，以及绝不使运行失败的 `remove` —— 被扫描器或残留 `msiexec` 占用的目录会被改名挪走。 | `GetTempPath` 块、`folder_delete(temp_path)` |
 

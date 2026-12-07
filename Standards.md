@@ -102,8 +102,9 @@ CPUI re-runs `App::ui` when a frame handles input, so `ui()` must be idempotent:
 
 ## 6. `unsafe` policy
 
-- `unsafe` is confined to three modules: `core/process.rs` (elevation, `ShellExecuteExW`, waits),
-  `core/env.rs` (registry), `core/paths.rs` (filesystem probes that need Win32).
+- `unsafe` is confined to three modules: `core/process.rs` (elevation, `ShellExecuteExW`, waits,
+  the fixed-window styles), `core/env.rs` (registry), `core/paths.rs` (filesystem probes that need
+  Win32).
 - Every `unsafe` block carries a `// SAFETY:` comment naming the invariant being upheld and who
   guarantees it (typically: "the pointer points at a NUL-terminated buffer of `len` `u16` that lives
   until the call returns").

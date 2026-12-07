@@ -75,7 +75,7 @@ CPUI 在帧处理输入时会重新运行 `App::ui`，因此 `ui()` 必须幂等
 
 ## 6. `unsafe` 策略
 
-- `unsafe` 只允许出现在三个模块：`core/process.rs`（提权、`ShellExecuteExW`、等待）、`core/env.rs`（注册表）、`core/paths.rs`（需要 Win32 的文件系统探测）。
+- `unsafe` 只允许出现在三个模块：`core/process.rs`（提权、`ShellExecuteExW`、等待、固定窗口样式）、`core/env.rs`（注册表）、`core/paths.rs`（需要 Win32 的文件系统探测）。
 - 每个 `unsafe` 块都带 `// SAFETY:` 注释，写明所维护的不变量以及由谁保证（通常是："指针指向长度为 `len` 的 `u16` 缓冲，末尾为 NUL，且在调用返回前一直存活"）。
 - 优先使用安全封装：`std::fs`、`std::process::Command`、`std::os::windows::fs`。只有标准库未暴露的能力才使用 `windows-sys`。
 - `windows-sys` 功能按模块族开启（`Win32_System_Registry`、`Win32_UI_Shell`、`Win32_System_Threading` …），绝不开整个 `Win32`。

@@ -41,8 +41,14 @@ struct Driver {
 
 impl Driver {
     fn new(app: GuiApp) -> Driver {
+        Driver::sized(760.0, 900.0, app)
+    }
+
+    /// Drives the app in a viewport of `width` × `height` logical pixels, as the window's content
+    /// area is; the form must keep its actions visible at [`MIN_WINDOW_SIZE`](ezbuildtools::gui::MIN_WINDOW_SIZE).
+    fn sized(width: f32, height: f32, app: GuiApp) -> Driver {
         let mut driver = Driver {
-            target: Offscreen::new(760.0, 900.0, 1.0).expect("an offscreen target"),
+            target: Offscreen::new(width, height, 1.0).expect("an offscreen target"),
             ctx: Context::new(Theme::light()),
             app,
         };
@@ -150,6 +156,37 @@ fn install_stays_disabled_until_the_license_is_clicked() {
     driver.frame();
     driver.frame();
     assert!(!driver.node(Role::Button, "Install").is_disabled());
+}
+
+/// The form with every hint line it can show at once, so the body is taller than the viewport.
+fn overflowing_form() -> GuiApp {
+    let mut app = form_app();
+    app.license_accepted = true;
+    app.target = "x64+x86".to_string();
+    app.apply_destination(DestinationState::NeedsAdmin);
+    app.incremental_hint = true;
+    app.form_error = Some("Destination folder is not empty.".to_string());
+    app
+}
+
+#[test]
+fn the_action_buttons_stay_visible_when_the_form_overflows() {
+    for (width, height) in [(760.0, 560.0), (600.0, 420.0)] {
+        let driver = Driver::sized(width, height, overflowing_form());
+        for label in ["Install", "Quit"] {
+            let bounds = driver
+                .node(Role::Button, label)
+                .bounds()
+                .expect("the button has bounds");
+            assert!(
+                bounds.x0 >= 0.0
+                    && bounds.y0 >= 0.0
+                    && bounds.x1 <= width as f64
+                    && bounds.y1 <= height as f64,
+                "{label} must be inside the {width}×{height} viewport, got {bounds:?}"
+            );
+        }
+    }
 }
 
 #[test]

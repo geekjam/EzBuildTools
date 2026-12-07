@@ -76,6 +76,8 @@ with a modern, fully Rust codebase and a CPU-rendered GUI that has no GPU or run
 - Single window: channel toggle (Release / Preview), MSVC version, SDK version, host arch, target
   (including `x64 + x86`), destination folder with a native folder picker, license checkbox with a
   clickable license link, and Install / Cancel.
+- Fixed-size window (760 × 640): no maximize box and no drag-resize, so the layout never reflows; the
+  form body scrolls while Install / Quit stay pinned to the bottom.
 - Live manifest loading with a busy state; version dropdowns are populated from the parsed manifests.
 - Destination validation: writability probe, non-empty-folder refusal, an elevation hint when the
   target needs administrator rights, and an "existing installation found" hint when the run will
