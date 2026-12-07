@@ -79,6 +79,25 @@ impl Arch {
     pub fn parse_host(value: &str) -> Option<Self> {
         Self::HOSTS.into_iter().find(|arch| arch.as_str() == value)
     }
+
+    /// Parses a `+`-separated target list (`x64+x86`), keeping the order and dropping repeats.
+    ///
+    /// One architecture is the upstream form and stays valid; the combination is what makes a single
+    /// install serve more than one target (`Standards.md` §13). An empty segment or an unknown name
+    /// rejects the whole list, so a typo never silently installs less than asked.
+    pub fn parse_targets(value: &str) -> Option<Vec<Self>> {
+        let mut targets: Vec<Self> = Vec::new();
+        for part in value.split('+') {
+            let arch = Self::parse_target(part)?;
+            if !targets.contains(&arch) {
+                targets.push(arch);
+            }
+        }
+        if targets.is_empty() {
+            return None;
+        }
+        Some(targets)
+    }
 }
 
 /// Whether the installer also writes environment variables, and for whom.
@@ -122,8 +141,10 @@ pub struct Options {
     pub msvc: String,
     /// Windows SDK version; empty means "the latest in the channel".
     pub sdk: String,
-    /// The architecture to build for.
-    pub target: Arch,
+    /// The architectures to build for, in the order the user named them. The first one is the
+    /// *primary* target: it owns `devcmd.bat` / `devcmd.ps1` and the environment variables, exactly
+    /// as a single-target install did before multi-target support.
+    pub targets: Vec<Arch>,
     /// The architecture the toolchain runs on.
     pub host: Arch,
     /// The folder the toolchain is installed into.
@@ -143,7 +164,7 @@ impl Default for Options {
             channel: Channel::Release,
             msvc: String::new(),
             sdk: String::new(),
-            target: Arch::X64,
+            targets: vec![Arch::X64],
             host: Arch::X64,
             path: PathBuf::from(DEFAULT_INSTALL_PATH),
             env: EnvMode::None,
@@ -157,6 +178,28 @@ impl Options {
     /// The install path as the user sees it.
     pub fn path_display(&self) -> String {
         self.path.display().to_string()
+    }
+
+    /// The target that owns `devcmd.bat` / `devcmd.ps1` and the environment variables.
+    ///
+    /// An empty list falls back to `x64`, which keeps the frozen defaults meaningful even for an
+    /// [`Options`] a test built by hand.
+    pub fn primary_target(&self) -> Arch {
+        self.targets.first().copied().unwrap_or(Arch::X64)
+    }
+
+    /// The target list as the user writes it (`x64+x86`), for the request echo and the usage text.
+    pub fn targets_display(&self) -> String {
+        let targets = if self.targets.is_empty() {
+            vec![Arch::X64]
+        } else {
+            self.targets.clone()
+        };
+        targets
+            .iter()
+            .map(|arch| arch.as_str())
+            .collect::<Vec<_>>()
+            .join("+")
     }
 
     /// Checks what can be checked without the network: the destination is sane and the versions are
@@ -210,7 +253,9 @@ mod tests {
     fn defaults_match_upstream() {
         let options = Options::default();
         assert_eq!(options.channel, Channel::Release);
-        assert_eq!(options.target, Arch::X64);
+        assert_eq!(options.targets, vec![Arch::X64]);
+        assert_eq!(options.primary_target(), Arch::X64);
+        assert_eq!(options.targets_display(), "x64");
         assert_eq!(options.host, Arch::X64);
         assert_eq!(options.path, PathBuf::from(r"C:\BuildTools"));
         assert_eq!(options.env, EnvMode::None);
@@ -238,6 +283,38 @@ mod tests {
         assert!(Arch::parse_host("arm").is_none());
         assert!(Arch::parse_host("arm64").is_some());
         assert!(Arch::parse_target("mips").is_none());
+    }
+
+    #[test]
+    fn target_lists_split_on_plus_keep_order_and_drop_repeats() {
+        assert_eq!(
+            Arch::parse_targets("x64+x86"),
+            Some(vec![Arch::X64, Arch::X86])
+        );
+        assert_eq!(Arch::parse_targets("x86"), Some(vec![Arch::X86]));
+        assert_eq!(
+            Arch::parse_targets("arm64+x64+arm64"),
+            Some(vec![Arch::Arm64, Arch::X64])
+        );
+        for bad in ["", "x64+", "+x64", "x64+mips", "x64++x86"] {
+            assert_eq!(Arch::parse_targets(bad), None, "{bad:?} should be rejected");
+        }
+    }
+
+    #[test]
+    fn the_primary_target_is_the_first_and_the_display_joins_with_plus() {
+        let options = Options {
+            targets: vec![Arch::X86, Arch::X64],
+            ..Options::default()
+        };
+        assert_eq!(options.primary_target(), Arch::X86);
+        assert_eq!(options.targets_display(), "x86+x64");
+        let empty = Options {
+            targets: Vec::new(),
+            ..Options::default()
+        };
+        assert_eq!(empty.primary_target(), Arch::X64);
+        assert_eq!(empty.targets_display(), "x64");
     }
 
     #[test]

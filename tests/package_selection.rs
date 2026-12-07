@@ -29,14 +29,24 @@ fn select(
     host: Arch,
     target: Arch,
 ) -> Selection {
-    package_set::select(manifest, msvc, sdk, host, target).unwrap()
+    package_set::select(manifest, msvc, sdk, host, &[target]).unwrap()
+}
+
+fn select_targets(
+    manifest: &BuildToolsManifest,
+    msvc: &str,
+    sdk: &str,
+    host: Arch,
+    targets: &[Arch],
+) -> Selection {
+    package_set::select(manifest, msvc, sdk, host, targets).unwrap()
 }
 
 #[test]
 fn every_host_and_target_pair_selects_its_own_tools_package() {
     for host in Arch::HOSTS {
         for target in Arch::TARGETS {
-            let ids = msvc_package_ids("14.44.17.14", host, target);
+            let ids = msvc_package_ids("14.44.17.14", host, &[target]);
             let tools = format!(
                 "microsoft.vc.14.44.17.14.tools.host{}.target{}.base",
                 host.as_str(),
@@ -169,7 +179,7 @@ fn unselected_packages_contribute_no_payloads() {
 #[test]
 fn the_sdk_whitelist_is_target_dependent_and_shared_across_targets() {
     for target in Arch::TARGETS {
-        let names = sdk_msi_names(target);
+        let names = sdk_msi_names(&[target]);
         assert_eq!(names.len(), 14);
         assert!(names.contains(&format!(
             "Windows SDK Desktop Libs {}-x86_en-us.msi",
@@ -330,4 +340,93 @@ fn every_manifest_payload_stays_inside_the_destination() {
         let joined = std::path::Path::new(r"C:\BuildTools").join(&relative);
         assert!(joined.starts_with(r"C:\BuildTools"), "{joined:?}");
     }
+}
+
+#[test]
+fn a_target_union_selects_both_targets_and_never_repeats_the_shared_ids() {
+    let manifest = release();
+    let selection = select_targets(
+        &manifest,
+        "14.44.17.14",
+        "26100",
+        Arch::X64,
+        &[Arch::X64, Arch::X86],
+    );
+    assert_eq!(selection.targets, vec![Arch::X64, Arch::X86]);
+    assert_eq!(selection.missing, vec![Arch::X64, Arch::X86]);
+    for target in ["x64", "x86"] {
+        assert!(selection.msvc_ids.contains(&format!(
+            "microsoft.vc.14.44.17.14.tools.hostx64.target{target}.base"
+        )));
+        assert!(selection.msvc_ids.contains(&format!(
+            "microsoft.vc.14.44.17.14.premium.tools.hostx64.target{target}.base"
+        )));
+    }
+    // One DIA package, one set of headers, one ASAN pair, whatever the target count.
+    for shared in [
+        "microsoft.visualcpp.dia.sdk",
+        "microsoft.vc.14.44.17.14.crt.headers.base",
+        "microsoft.vc.14.44.17.14.crt.source.base",
+        "microsoft.vc.14.44.17.14.asan.headers.base",
+        "microsoft.vc.14.44.17.14.pgo.headers.base",
+        "microsoft.vc.14.44.17.14.asan.x86.base",
+        "microsoft.vc.14.44.17.14.asan.x64.base",
+    ] {
+        assert_eq!(
+            selection
+                .msvc_ids
+                .iter()
+                .filter(|id| id.as_str() == shared)
+                .count(),
+            1,
+            "{shared} must be selected once"
+        );
+    }
+    // The redistributable is per target.
+    assert!(
+        selection
+            .msvc_ids
+            .contains(&"microsoft.vc.14.44.17.14.crt.redist.x64.base".to_string())
+    );
+    // The SDK whitelist carries one desktop-libs MSI per target, and the headers once.
+    assert!(
+        selection
+            .sdk_msi_names
+            .contains(&"Windows SDK Desktop Libs x86-x86_en-us.msi".to_string())
+    );
+    assert_eq!(
+        selection
+            .sdk_msi_names
+            .iter()
+            .filter(|name| name.starts_with("Windows SDK Desktop Headers x64"))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn targets_already_installed_contribute_no_downloads() {
+    let manifest = release();
+    let selection = package_set::select_for(
+        &manifest,
+        "14.44.17.14",
+        "26100",
+        Arch::X64,
+        &[Arch::X64, Arch::X86],
+        &[Arch::X64],
+    )
+    .unwrap();
+    assert_eq!(selection.missing, vec![Arch::X86]);
+    assert!(
+        selection
+            .msvc_ids
+            .iter()
+            .all(|id| !id.contains("targetx64")),
+        "the installed target must not be downloaded again"
+    );
+    assert!(
+        selection
+            .msvc_ids
+            .contains(&"microsoft.vc.14.44.17.14.tools.hostx64.targetx86.base".to_string())
+    );
 }

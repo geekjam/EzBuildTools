@@ -22,6 +22,11 @@ pub fn is_folder_empty(path: &Path) -> bool {
 
 /// Validates the destination exactly in upstream order.
 ///
+/// This is the single-target, upstream rule, kept for callers that only know a path. The installer's
+/// own destination check lives in [`crate::core::check_destination`], which first asks
+/// [`crate::core::install::installed::mode`] whether the folder is one of our installs to extend
+/// (`Standards.md` §13); this function still refuses every non-empty folder.
+///
 /// * the folder exists and is empty → fine;
 /// * the folder exists and contains anything → [`LayoutError::NotEmpty`];
 /// * the folder is missing → create it; access denied becomes [`LayoutError::NeedsAdmin`] and any

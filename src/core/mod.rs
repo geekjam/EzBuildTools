@@ -20,7 +20,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::core::catalog::Catalog;
 use crate::core::download::Fetcher;
-use crate::error::{Error, Result};
+use crate::core::install::installed::InstallMode;
+use crate::error::{Error, LayoutError, Result};
 use crate::event::{Event, Outcome};
 use crate::options::{Channel, Options};
 
@@ -136,12 +137,21 @@ pub fn prepare(
     Ok(())
 }
 
-/// Validates (and, when missing, creates) the destination folder.
+/// Validates the destination and reports how the install has to proceed.
 ///
-/// Split out of [`prepare`] because upstream echoes the resolved request before it checks the folder,
-/// and because the GUI re-runs this check every time the path changes.
-pub fn check_destination(path: &std::path::Path) -> Result<()> {
-    paths::ensure_destination(path)
+/// The upstream rules are kept for everything that is not one of our own installs: a missing folder
+/// is created, an empty one is accepted, and anything else is [`LayoutError::NotEmpty`]. The one
+/// relaxation (scheme C, `Standards.md` §13) is an existing install of the same toolset release and
+/// host, which is extended instead of refused.
+pub fn check_destination(path: &std::path::Path, options: &Options) -> Result<InstallMode> {
+    match install::installed::mode(path, options) {
+        InstallMode::Conflict(_) => Err(Error::Layout(LayoutError::NotEmpty)),
+        mode @ InstallMode::Add { .. } => Ok(mode),
+        InstallMode::Fresh => {
+            paths::ensure_destination(path)?;
+            Ok(InstallMode::Fresh)
+        }
+    }
 }
 
 /// Downloads the payloads, installs the toolchain and writes the scripts.
@@ -169,8 +179,8 @@ pub fn run_pipeline(
     cancel: &AtomicBool,
 ) -> Result<Outcome> {
     prepare(session, fetcher, emit, cancel)?;
-    check_destination(&session.options.path)?;
-    if !session.options.accept_license {
+    let mode = check_destination(&session.options.path, &session.options)?;
+    if mode.needs_work() && !session.options.accept_license {
         let url = session.channel_entry()?.urls.license_url.clone();
         if !license(&url)? {
             return Err(Error::LicenseNotAccepted);
@@ -183,6 +193,7 @@ pub fn run_pipeline(
 mod tests {
     use super::*;
     use crate::core::download::StaticFetcher;
+    use crate::options::Arch;
 
     const CHANNEL_RELEASE: &str = include_str!("../../tests/fixtures/channel.release.json");
     const CHANNEL_PREVIEW: &str = include_str!("../../tests/fixtures/channel.preview.json");
@@ -300,11 +311,41 @@ mod tests {
         let session = session("destination");
         // Upstream's `CreateDirectory` makes one level, so the parent has to exist already.
         std::fs::create_dir_all(session.temp.parent().unwrap()).unwrap();
-        check_destination(&session.options.path).unwrap();
+        let mode = check_destination(&session.options.path, &session.options).unwrap();
+        assert_eq!(mode, InstallMode::Fresh);
         assert!(session.options.path.is_dir());
         std::fs::write(session.options.path.join("stale.txt"), "x").unwrap();
-        let error = check_destination(&session.options.path).unwrap_err();
+        let error = check_destination(&session.options.path, &session.options).unwrap_err();
         assert_eq!(error.to_string(), "Destination folder is not empty.");
+        let _ = std::fs::remove_dir_all(&session.temp);
+    }
+
+    #[test]
+    fn a_matching_install_is_extended_instead_of_refused() {
+        let mut session = session("extend");
+        std::fs::create_dir_all(session.temp.parent().unwrap()).unwrap();
+        let root = &session.options.path;
+        std::fs::create_dir_all(root.join(r"VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64")).unwrap();
+        std::fs::create_dir_all(root.join(r"Windows Kits\10\bin\10.0.26100.0")).unwrap();
+        for family in ["ucrt", "um"] {
+            std::fs::create_dir_all(
+                root.join(r"Windows Kits\10\Lib\10.0.26100.0")
+                    .join(family)
+                    .join("x64"),
+            )
+            .unwrap();
+        }
+        session.options.targets = vec![Arch::X64, Arch::X86];
+        session.options.msvc = "14.44.17.14".to_string();
+        session.options.sdk = "26100".to_string();
+        let mode = check_destination(&session.options.path, &session.options).unwrap();
+        assert_eq!(
+            mode,
+            InstallMode::Add {
+                complete: vec![Arch::X64],
+                missing: vec![Arch::X86],
+            }
+        );
         let _ = std::fs::remove_dir_all(&session.temp);
     }
 

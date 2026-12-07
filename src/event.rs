@@ -6,6 +6,7 @@
 use std::path::PathBuf;
 
 use crate::error::ErrorReport;
+use crate::options::Arch;
 
 /// The stages of an install run, in upstream order and with upstream wording (`Standards.md` §9).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -92,6 +93,8 @@ pub struct Outcome {
     pub msvc_version: String,
     /// The Windows SDK version that was installed.
     pub sdk_version: String,
+    /// The target architectures the install serves, in request order; the first is the primary one.
+    pub targets: Vec<Arch>,
     /// Whether the user has to log out (or reboot) before the environment is visible.
     pub relogin_required: Option<Relogin>,
 }

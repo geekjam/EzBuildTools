@@ -93,6 +93,24 @@
    ]
   },
   {
+   "id": "Microsoft.VC.14.44.17.14.Tools.HostX64.TargetX86.base",
+   "version": "14.44.35230",
+   "type": "Vsix",
+   "dependencies": {
+    "Microsoft.VC.14.44.17.14.Tools.HostX64.TargetX86.Res.base": {},
+    "Microsoft.VC.14.44.17.14.Props.x86": {},
+    "Microsoft.VC.14.44.17.14.Servicing.Compilers": {}
+   },
+   "payloads": [
+    {
+     "fileName": "Microsoft.VC.14.44.17.14.Tools.HostX64.TargetX86.base.vsix",
+     "sha256": "b1f1a5f6e3b0f0e1e1f1a1b1c1d1e1f1a1b1c1d1e1f1a1b1c1d1e1f1a1b1c1d1",
+     "size": 25000000,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/b1f1a5f6e3b0/Microsoft.VC.14.44.17.14.Tools.HostX64.TargetX86.base.vsix"
+    }
+   ]
+  },
+  {
    "id": "Microsoft.VC.14.44.17.14.Tools.HostX64.TargetARM64.base",
    "version": "14.44.35230",
    "type": "Vsix",
@@ -291,6 +309,12 @@
      "sha256": "25F42EC2E3BC1D10E877FAF0CB12909D6CF1B18946959C67974F471EAD63D412",
      "size": 516096,
      "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/25F42EC2E3BC/Installers/Windows SDK for Windows Store Apps Tools-x86_en-us.msi"
+    },
+    {
+     "fileName": "Installers/Windows SDK Desktop Libs x86-x86_en-us.msi",
+     "sha256": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2",
+     "size": 1234,
+     "url": "https://download.visualstudio.microsoft.com/download/pr/00000000-0000-0000-0000-000000000000/c2c2c2c2c2/Windows%20SDK%20Desktop%20Libs%20x86-x86_en-us.msi"
     },
     {
      "fileName": "Installers/Windows SDK Desktop Libs x64-x86_en-us.msi",

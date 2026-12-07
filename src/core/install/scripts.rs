@@ -8,10 +8,15 @@
 //!
 //! The empty `VC\Auxiliary\Build\vcvarsall.bat` / `vcvars64.bat` stubs are upstream's `nvcc bodge`:
 //! CMake and `nvcc` look for `vcvars64.bat` before they believe a toolchain exists.
+//!
+//! A multi-target install keeps the upstream contract for its primary target — `devcmd.bat` and
+//! `devcmd.ps1` are byte-for-byte the single-target pair — and writes `devcmd-<arch>.bat` /
+//! `devcmd-<arch>.ps1` for the other targets (`devcmd-x86.bat`), so `Standards.md` §13 stays intact.
 
 use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result};
+use crate::options::Arch;
 
 /// The toolset folder under `VC\Tools\MSVC`.
 pub const MSVC_VERSION_DIR: &str = r"VC\Tools\MSVC";
@@ -132,21 +137,38 @@ pub fn devcmd_ps1(target: &str, host: &str) -> String {
 /// Writes `devcmd.ps1`, the `vcvars` stubs and, last, `devcmd.bat`.
 ///
 /// `devcmd.bat` goes last so its presence implies a finished install (`Standards.md` §7); everything
-/// that can still fail is written before it.
+/// that can still fail is written before it. The primary target owns the plain names, every other
+/// target gets the `devcmd-<arch>` pair.
 pub fn write_scripts(
     install_path: &Path,
     versions: &Versions,
-    target: &str,
+    targets: &[Arch],
     host: &str,
 ) -> Result<()> {
+    let primary = targets.first().copied().unwrap_or(Arch::X64);
+    for target in targets.iter().filter(|target| **target != primary) {
+        let arch = target.as_str();
+        write_file(
+            &install_path.join(format!("devcmd-{arch}.ps1")),
+            devcmd_ps1(arch, host),
+        )?;
+        write_file(
+            &install_path.join(format!("devcmd-{arch}.bat")),
+            devcmd_bat(versions, arch, host),
+        )?;
+    }
     let ps1 = install_path.join("devcmd.ps1");
-    std::fs::write(&ps1, devcmd_ps1(target, host))
-        .map_err(|error| Error::io(format!("cannot write {}", ps1.display()), error))?;
+    write_file(&ps1, devcmd_ps1(primary.as_str(), host))?;
     write_vcvars_stubs(install_path)?;
     let bat = install_path.join("devcmd.bat");
-    std::fs::write(&bat, devcmd_bat(versions, target, host))
-        .map_err(|error| Error::io(format!("cannot write {}", bat.display()), error))?;
+    write_file(&bat, devcmd_bat(versions, primary.as_str(), host))?;
     Ok(())
+}
+
+/// Writes one text file, naming it in the error.
+fn write_file(path: &Path, text: String) -> Result<()> {
+    std::fs::write(path, text)
+        .map_err(|error| Error::io(format!("cannot write {}", path.display()), error))
 }
 
 /// Creates the two empty `vcvars` stubs upstream calls the `nvcc bodge`.
@@ -214,7 +236,7 @@ mod tests {
             msvc: "14.44.35207".to_string(),
             sdk: "10.0.26100.0".to_string(),
         };
-        write_scripts(&root, &versions, "x64", "x64").unwrap();
+        write_scripts(&root, &versions, &[Arch::X64], "x64").unwrap();
         assert!(root.join("devcmd.ps1").is_file());
         assert!(root.join("devcmd.bat").is_file());
         assert!(root.join(VCVARS_DIR).join("vcvarsall.bat").is_file());
@@ -224,6 +246,37 @@ mod tests {
                 .unwrap()
                 .len(),
             0
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_second_target_gets_its_own_scripts_and_leaves_the_primary_ones_alone() {
+        let root = scratch("multi");
+        let versions = Versions {
+            msvc: "14.44.35207".to_string(),
+            sdk: "10.0.26100.0".to_string(),
+        };
+        write_scripts(&root, &versions, &[Arch::X64, Arch::X86], "x64").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(root.join("devcmd.bat")).unwrap(),
+            devcmd_bat(&versions, "x64", "x64")
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join("devcmd.ps1")).unwrap(),
+            devcmd_ps1("x64", "x64")
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join("devcmd-x86.bat")).unwrap(),
+            devcmd_bat(&versions, "x86", "x64")
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join("devcmd-x86.ps1")).unwrap(),
+            devcmd_ps1("x86", "x64")
+        );
+        assert!(
+            !root.join("devcmd-x64.bat").exists(),
+            "the primary keeps the plain name"
         );
         let _ = std::fs::remove_dir_all(&root);
     }

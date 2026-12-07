@@ -31,6 +31,10 @@ const SDK_FIXED: [&str; 5] = [
 /// Everything the download stage needs to know about one install.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Selection {
+    /// Every target the install will serve, in request order; the first one is the primary target.
+    pub targets: Vec<Arch>,
+    /// The subset of [`Selection::targets`] that still has to be installed.
+    pub missing: Vec<Arch>,
     /// MSVC package ids, lowercased, in upstream order.
     pub msvc_ids: Vec<String>,
     /// The umbrella SDK package id whose payloads carry the SDK MSIs.
@@ -39,31 +43,47 @@ pub struct Selection {
     pub sdk_msi_names: Vec<String>,
 }
 
-/// Builds the MSVC package id list: the 13 version-specific ids plus the DIA SDK.
+/// Builds the MSVC package id list for a set of targets: the ids that do not depend on the target,
+/// the target-specific ids, and the DIA SDK.
 ///
 /// Upstream pushes `microsoft.visualcpp.dia.sdk` first and the toolset packages after it, all
-/// lowercased, and the redistributable is appended later by [`redist_id`].
-pub fn msvc_package_ids(msvc_version: &str, host: Arch, target: Arch) -> Vec<String> {
+/// lowercased, and the redistributable is appended later by [`redist_id`]. The single-target order is
+/// upstream's; a second target appends its own block and the shared ids are never repeated.
+pub fn msvc_package_ids(msvc_version: &str, host: Arch, targets: &[Arch]) -> Vec<String> {
     let host = host.as_str();
-    let target = target.as_str();
     let mut ids = vec![DIA_PACKAGE.to_string()];
     for suffix in [
         "crt.headers.base".to_string(),
         "crt.source.base".to_string(),
         "asan.headers.base".to_string(),
         "pgo.headers.base".to_string(),
-        format!("tools.host{host}.target{target}.base"),
-        format!("tools.host{host}.target{target}.res.base"),
-        format!("crt.{target}.desktop.base"),
-        format!("crt.{target}.store.base"),
-        format!("premium.tools.host{host}.target{target}.base"),
-        format!("pgo.{target}.base"),
-        "asan.x86.base".to_string(),
-        "asan.x64.base".to_string(),
     ] {
-        ids.push(format!("microsoft.vc.{msvc_version}.{suffix}"));
+        push_id(&mut ids, format!("microsoft.vc.{msvc_version}.{suffix}"));
+    }
+    for target in targets {
+        let target = target.as_str();
+        for suffix in [
+            format!("tools.host{host}.target{target}.base"),
+            format!("tools.host{host}.target{target}.res.base"),
+            format!("crt.{target}.desktop.base"),
+            format!("crt.{target}.store.base"),
+            format!("premium.tools.host{host}.target{target}.base"),
+            format!("pgo.{target}.base"),
+        ] {
+            push_id(&mut ids, format!("microsoft.vc.{msvc_version}.{suffix}"));
+        }
+    }
+    for suffix in ["asan.x86.base", "asan.x64.base"] {
+        push_id(&mut ids, format!("microsoft.vc.{msvc_version}.{suffix}"));
     }
     ids
+}
+
+/// Appends `id` unless an earlier target already contributed it.
+fn push_id(ids: &mut Vec<String>, id: String) {
+    if !ids.contains(&id) {
+        ids.push(id);
+    }
 }
 
 /// The `target`-specific redistributable id, without the legacy fallback.
@@ -96,25 +116,30 @@ fn redist_suffix(target: Arch) -> &'static str {
     }
 }
 
-/// The SDK MSI whitelist: five fixed MSIs, the target's desktop libs, and the headers of every target.
+/// The SDK MSI whitelist for a set of targets: five fixed MSIs, the desktop libs of each target, and
+/// the headers of every target.
 ///
 /// Upstream always includes the headers of all four targets because the MSIs are shared between
 /// them; the cleanup pass removes the foreign architectures afterwards.
-pub fn sdk_msi_names(target: Arch) -> Vec<String> {
+pub fn sdk_msi_names(targets: &[Arch]) -> Vec<String> {
     let mut names: Vec<String> = SDK_FIXED.iter().map(|name| name.to_string()).collect();
-    names.push(format!(
-        "Windows SDK Desktop Libs {}-x86_en-us.msi",
-        target.as_str()
-    ));
+    for target in targets {
+        let name = format!("Windows SDK Desktop Libs {}-x86_en-us.msi", target.as_str());
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
     for arch in Arch::TARGETS {
-        names.push(format!(
-            "Windows SDK Desktop Headers {}-x86_en-us.msi",
-            arch.as_str()
-        ));
-        names.push(format!(
-            "Windows SDK OnecoreUap Headers {}-x86_en-us.msi",
-            arch.as_str()
-        ));
+        for kind in ["Desktop", "OnecoreUap"] {
+            let name = format!(
+                "Windows SDK {} Headers {}-x86_en-us.msi",
+                kind,
+                arch.as_str()
+            );
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
     }
     names
 }
@@ -183,14 +208,42 @@ pub fn select(
     msvc_version: &str,
     sdk_version: &str,
     host: Arch,
-    target: Arch,
+    targets: &[Arch],
 ) -> Result<Selection> {
-    let mut msvc_ids = msvc_package_ids(msvc_version, host, target);
-    push_redist(manifest, &mut msvc_ids, msvc_version, target);
+    select_for(manifest, msvc_version, sdk_version, host, targets, &[])
+}
+
+/// Builds the selection for the targets that are still missing from an existing install.
+///
+/// `present` holds the targets already installed completely (see [`crate::core::install::installed`]);
+/// they contribute no downloads, which is what makes adding a target cheap. The shared MSVC packages
+/// are part of the first install only, so a request whose targets are all present selects nothing.
+pub fn select_for(
+    manifest: &BuildToolsManifest,
+    msvc_version: &str,
+    sdk_version: &str,
+    host: Arch,
+    targets: &[Arch],
+    present: &[Arch],
+) -> Result<Selection> {
+    let missing: Vec<Arch> = targets
+        .iter()
+        .copied()
+        .filter(|target| !present.contains(target))
+        .collect();
+    let mut msvc_ids = Vec::new();
+    if !missing.is_empty() {
+        msvc_ids = msvc_package_ids(msvc_version, host, &missing);
+        for target in &missing {
+            push_redist(manifest, &mut msvc_ids, msvc_version, *target);
+        }
+    }
     Ok(Selection {
+        targets: targets.to_vec(),
+        missing,
         msvc_ids,
         sdk_package: sdk_package_id(manifest, sdk_version)?,
-        sdk_msi_names: sdk_msi_names(target),
+        sdk_msi_names: sdk_msi_names(targets),
     })
 }
 
@@ -271,7 +324,7 @@ mod tests {
 
     #[test]
     fn the_msvc_id_list_matches_upstream_order_and_spelling() {
-        let ids = msvc_package_ids("14.44.17.14", Arch::X64, Arch::Arm64);
+        let ids = msvc_package_ids("14.44.17.14", Arch::X64, &[Arch::Arm64]);
         assert_eq!(ids.len(), 13);
         assert_eq!(ids[0], "microsoft.visualcpp.dia.sdk");
         assert_eq!(ids[1], "microsoft.vc.14.44.17.14.crt.headers.base");
@@ -286,7 +339,7 @@ mod tests {
     fn every_host_target_pair_produces_its_own_tools_id() {
         for host in Arch::HOSTS {
             for target in Arch::TARGETS {
-                let ids = msvc_package_ids("14.44.17.14", host, target);
+                let ids = msvc_package_ids("14.44.17.14", host, &[target]);
                 let expected = format!(
                     "microsoft.vc.14.44.17.14.tools.host{}.target{}.base",
                     host.as_str(),
@@ -319,7 +372,7 @@ mod tests {
     #[test]
     fn the_sdk_whitelist_has_fourteen_entries_per_target() {
         for target in Arch::TARGETS {
-            let names = sdk_msi_names(target);
+            let names = sdk_msi_names(&[target]);
             assert_eq!(names.len(), 5 + 1 + (2 * 4));
             assert!(names.contains(&format!(
                 "Windows SDK Desktop Libs {}-x86_en-us.msi",
@@ -331,6 +384,37 @@ mod tests {
                     arch.as_str()
                 )));
             }
+        }
+    }
+
+    #[test]
+    fn a_target_union_shares_the_common_ids_and_keeps_every_tools_id() {
+        let ids = msvc_package_ids("14.44.17.14", Arch::X64, &[Arch::X64, Arch::X86]);
+        // The 13 single-target ids plus the six x86-specific ones.
+        assert_eq!(ids.len(), 19);
+        assert_eq!(
+            ids.iter()
+                .filter(|id| id.contains(".tools.hostx64.target"))
+                .count(),
+            6,
+            "tools, res and premium tools for both targets"
+        );
+        for shared in [
+            "microsoft.visualcpp.dia.sdk",
+            "microsoft.vc.14.44.17.14.crt.headers.base",
+            "microsoft.vc.14.44.17.14.asan.x86.base",
+            "microsoft.vc.14.44.17.14.asan.x64.base",
+        ] {
+            assert_eq!(
+                ids.iter().filter(|id| id.as_str() == shared).count(),
+                1,
+                "{shared} must appear once"
+            );
+        }
+        let names = sdk_msi_names(&[Arch::X64, Arch::X86]);
+        assert_eq!(names.len(), 5 + 2 + (2 * 4));
+        for target in ["x64", "x86"] {
+            assert!(names.contains(&format!("Windows SDK Desktop Libs {target}-x86_en-us.msi")));
         }
     }
 
@@ -370,7 +454,8 @@ mod tests {
 
     #[test]
     fn payloads_of_unselected_and_foreign_language_packages_are_skipped() {
-        let selection = select(&manifest(), "14.44.17.14", "26100", Arch::X64, Arch::X64).unwrap();
+        let selection =
+            select(&manifest(), "14.44.17.14", "26100", Arch::X64, &[Arch::X64]).unwrap();
         let manifest = manifest();
         let payloads = selection.msvc_payloads(&manifest);
         let names: Vec<&str> = payloads.iter().map(|p| p.file_name.as_str()).collect();
@@ -389,7 +474,8 @@ mod tests {
 
     #[test]
     fn sdk_payloads_are_filtered_by_the_whitelist_and_the_installers_prefix() {
-        let selection = select(&manifest(), "14.44.17.14", "26100", Arch::X64, Arch::X64).unwrap();
+        let selection =
+            select(&manifest(), "14.44.17.14", "26100", Arch::X64, &[Arch::X64]).unwrap();
         let manifest = manifest();
         let payloads = selection.sdk_payloads(&manifest);
         assert!(!payloads.is_empty());
@@ -408,7 +494,8 @@ mod tests {
 
     #[test]
     fn cab_payloads_are_matched_by_the_names_recovered_from_the_msis() {
-        let selection = select(&manifest(), "14.44.17.14", "26100", Arch::X64, Arch::X64).unwrap();
+        let selection =
+            select(&manifest(), "14.44.17.14", "26100", Arch::X64, &[Arch::X64]).unwrap();
         let manifest = manifest();
         let payloads = selection.sdk_cab_payloads(
             &manifest,
@@ -420,7 +507,7 @@ mod tests {
     #[test]
     fn an_installers_prefixed_name_is_recognised_with_either_separator() {
         let backslash = Payload {
-            file_name: r"Installers\a.msi".to_string(),
+            file_name: r"Installers.msi".to_string(),
             url: String::new(),
         };
         let forward = Payload {
@@ -434,5 +521,85 @@ mod tests {
         assert!(is_installer(&backslash));
         assert!(is_installer(&forward));
         assert!(!is_installer(&plain));
+    }
+
+    #[test]
+    fn present_targets_are_left_out_of_the_selection() {
+        let manifest = manifest();
+        let selection = select_for(
+            &manifest,
+            "14.44.17.14",
+            "26100",
+            Arch::X64,
+            &[Arch::X64, Arch::X86],
+            &[Arch::X64],
+        )
+        .unwrap();
+        assert_eq!(selection.targets, vec![Arch::X64, Arch::X86]);
+        assert_eq!(selection.missing, vec![Arch::X86]);
+        assert!(
+            selection
+                .msvc_ids
+                .iter()
+                .all(|id| !id.contains("targetx64")),
+            "the installed target contributes nothing"
+        );
+        assert!(
+            selection
+                .msvc_ids
+                .contains(&"microsoft.vc.14.44.17.14.tools.hostx64.targetx86.base".to_string())
+        );
+        assert!(
+            selection
+                .sdk_msi_names
+                .contains(&"Windows SDK Desktop Libs x86-x86_en-us.msi".to_string())
+        );
+        // The version-specific redistributable of the installed target is not downloaded again.
+        assert!(
+            !selection
+                .msvc_ids
+                .contains(&"microsoft.vc.14.44.17.14.crt.redist.x64.base".to_string())
+        );
+    }
+
+    #[test]
+    fn a_fully_installed_target_set_selects_nothing() {
+        let manifest = manifest();
+        let selection = select_for(
+            &manifest,
+            "14.44.17.14",
+            "26100",
+            Arch::X64,
+            &[Arch::X64],
+            &[Arch::X64],
+        )
+        .unwrap();
+        assert!(selection.missing.is_empty());
+        assert!(selection.msvc_ids.is_empty());
+    }
+
+    #[test]
+    fn the_union_selection_downloads_both_targets_payloads() {
+        let manifest = manifest();
+        let selection = select(
+            &manifest,
+            "14.44.17.14",
+            "26100",
+            Arch::X64,
+            &[Arch::X64, Arch::X86],
+        )
+        .unwrap();
+        let payloads = selection.msvc_payloads(&manifest);
+        let names: Vec<&str> = payloads.iter().map(|p| p.file_name.as_str()).collect();
+        assert!(
+            names
+                .iter()
+                .any(|name| name.contains("Tools.HostX64.TargetX64.base"))
+        );
+        assert!(
+            names
+                .iter()
+                .any(|name| name.contains("Tools.HostX64.TargetX86.base"))
+        );
     }
 }

@@ -10,6 +10,10 @@
 //! ends. Everything else is written with [`RegSetKeyValueW`](windows_sys::Win32::System::Registry::RegSetKeyValueW)
 //! as `REG_SZ`.
 //!
+//! A multi-target install still describes one target here: the environment block names the primary
+//! target (`targets[0]`), and the other targets are reached through `devcmd-<arch>.bat` /
+//! `devcmd-<arch>.ps1` (`Standards.md` §13).
+//!
 //! Two upstream defects are deliberately **not** reproduced, both recorded in `Standards.md` §13:
 //!
 //! * `Path` is read as `REG_SZ` **or** `REG_EXPAND_SZ`. Upstream asks for `REG_SZ` only, so on the

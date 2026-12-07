@@ -12,6 +12,7 @@ use ezbuildtools::core::install::msvc::extract_archive;
 use ezbuildtools::core::install::scripts::{
     Versions, devcmd_bat, devcmd_ps1, resolve_versions, write_scripts,
 };
+use ezbuildtools::options::Arch;
 
 /// `msvc=14.44.35207 sdk=10.0.26100.0 host=x64 target=arm64`.
 const ARM64_BAT: &str = r#"@echo off
@@ -115,6 +116,43 @@ fn the_default_x64_scripts_match_upstream() {
 }
 
 #[test]
+fn a_second_target_keeps_the_primary_pair_and_gets_its_own() {
+    let root =
+        std::env::temp_dir().join(format!("ezbuildtools-golden-multi-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    write_scripts(&root, &versions(), &[Arch::X64, Arch::X86], "x64").unwrap();
+
+    // The primary target is still the byte-for-byte upstream pair.
+    assert_eq!(
+        std::fs::read_to_string(root.join("devcmd.bat")).unwrap(),
+        X64_BAT
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("devcmd.ps1")).unwrap(),
+        X64_PS1
+    );
+
+    // The extra target only differs in the variable that names the target architecture.
+    let x86_bat = X64_BAT.replace("set VSCMD_ARG_TGT_ARCH=x64", "set VSCMD_ARG_TGT_ARCH=x86");
+    let x86_ps1 = X64_PS1.replace(
+        "$env:VSCMD_ARG_TGT_ARCH = 'x64'",
+        "$env:VSCMD_ARG_TGT_ARCH = 'x86'",
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("devcmd-x86.bat")).unwrap(),
+        x86_bat
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("devcmd-x86.ps1")).unwrap(),
+        x86_ps1
+    );
+    assert_eq!(devcmd_bat(&versions(), "x86", "x64"), x86_bat);
+    assert_eq!(devcmd_ps1("x86", "x64"), x86_ps1);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn the_scripts_are_ascii_and_lf_terminated() {
     for (name, text) in [("devcmd.bat", X64_BAT), ("devcmd.ps1", X64_PS1)] {
         assert!(text.is_ascii(), "{name} must stay ASCII");
@@ -167,7 +205,7 @@ fn the_scripts_resolve_the_versions_from_the_installed_layout() {
     let resolved = resolve_versions(&root).unwrap();
     assert_eq!(resolved, versions());
 
-    write_scripts(&root, &resolved, "x64", "x64").unwrap();
+    write_scripts(&root, &resolved, &[Arch::X64], "x64").unwrap();
     assert_eq!(
         std::fs::read_to_string(root.join("devcmd.bat")).unwrap(),
         X64_BAT

@@ -7,8 +7,14 @@
 //!
 //! Cancellation is checked between files and between stages (`Standards.md` §7); a cancelled run
 //! reports [`Error::Cancelled`] and leaves the temp folder for the cleanup pass.
+//!
+//! Multi-target installs (scheme C) add two behaviours: the selection covers the union of the targets
+//! and only the ones still missing from an existing install, and the scripts, cleanup and environment
+//! steps treat `targets[0]` as the primary target so the single-target contract survives
+//! (`Standards.md` §13).
 
 pub mod cleanup;
+pub mod installed;
 pub mod msi;
 pub mod msvc;
 pub mod postprocess;
@@ -39,13 +45,47 @@ pub fn run(
 ) -> Result<Outcome> {
     let options = &session.options;
     let entry = session.channel_entry()?;
-    let selection = package_set::select(
+    let mode = installed::mode(&options.path, options);
+    if let installed::InstallMode::Conflict(_) = mode {
+        return Err(Error::Layout(crate::error::LayoutError::NotEmpty));
+    }
+    let present = mode.complete();
+    let selection = package_set::select_for(
         &entry.manifest,
         &options.msvc,
         &options.sdk,
         options.host,
-        options.target,
+        &options.targets,
+        present,
     )?;
+
+    // An up-to-date install has nothing to download; the versions are still resolved so the caller
+    // can report what is installed.
+    if selection.missing.is_empty() {
+        let versions = scripts::resolve_versions(&options.path)?;
+        emit(Event::Log(
+            "All requested targets are already installed.".to_string(),
+        ));
+        emit(Event::Stage(Stage::Done));
+        return Ok(Outcome {
+            install_path: options.path.clone(),
+            msvc_version: versions.msvc,
+            sdk_version: versions.sdk,
+            targets: options.targets.clone(),
+            relogin_required: None,
+        });
+    }
+    if !present.is_empty() {
+        emit(Event::Log(format!(
+            "Adding targets: {}",
+            selection
+                .missing
+                .iter()
+                .map(|arch| arch.as_str())
+                .collect::<Vec<_>>()
+                .join("+")
+        )));
+    }
 
     let msvc_dir = session.temp.join(MSVC_DIR);
     let sdk_dir = session.temp.join(SDK_DIR);
@@ -116,6 +156,17 @@ pub fn run(
     })?;
 
     let versions = scripts::resolve_versions(&options.path)?;
+    if !present.is_empty() {
+        // The add pass can only trust the layout it just extended: a payload that landed in another
+        // display version folder would leave a toolset that `devcmd` never points at.
+        installed::verify_targets(
+            &options.path,
+            &versions.msvc,
+            options.host,
+            &selection.missing,
+        )
+        .map_err(Error::Install)?;
+    }
 
     // The debug binaries and the DIA DLL come out of the payloads that were just extracted, so they
     // are copied before the cleanup pass removes their staging folders, as upstream does.
@@ -131,7 +182,7 @@ pub fn run(
     scripts::write_scripts(
         &options.path,
         &versions,
-        options.target.as_str(),
+        &options.targets,
         options.host.as_str(),
     )?;
 
@@ -143,7 +194,7 @@ pub fn run(
         &versions.msvc,
         &versions.sdk,
         options.host.as_str(),
-        options.target.as_str(),
+        &options.targets,
     );
 
     let relogin_required = options.env.relogin();
@@ -155,7 +206,7 @@ pub fn run(
             &versions.msvc,
             &versions.sdk,
             options.host.as_str(),
-            options.target.as_str(),
+            options.primary_target().as_str(),
         );
         env::write(options.env, &environment)?;
     }
@@ -165,6 +216,7 @@ pub fn run(
         install_path: options.path.clone(),
         msvc_version: versions.msvc,
         sdk_version: versions.sdk,
+        targets: options.targets.clone(),
         relogin_required,
     })
 }
@@ -299,16 +351,31 @@ mod tests {
     }
 
     /// A zip archive holding the toolset folder `resolve_versions` looks for.
+    ///
+    /// It also carries one file under the SDK bin folder: the offline run has no SDK MSI to create
+    /// that folder, and `resolve_versions` needs it. The destination itself starts empty, which is
+    /// what the scheme C destination check requires of a fresh install.
     fn toolchain_zip() -> Vec<u8> {
+        toolchain_zip_for("x64")
+    }
+
+    /// The same archive, with the toolset folder named for `target`.
+    fn toolchain_zip_for(target: &str) -> Vec<u8> {
         use std::io::Write;
         let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
         let options = zip::write::SimpleFileOptions::default();
         zip.start_file(
-            "Contents/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/cl.exe",
+            format!("Contents/VC/Tools/MSVC/14.44.35207/bin/Hostx64/{target}/cl.exe"),
             options,
         )
         .unwrap();
         zip.write_all(b"cl").unwrap();
+        zip.start_file(
+            "Contents/Windows Kits/10/bin/10.0.26100.0/sdk-tools.txt",
+            options,
+        )
+        .unwrap();
+        zip.write_all(b"sdk").unwrap();
         zip.finish().unwrap().into_inner()
     }
 
@@ -321,15 +388,6 @@ mod tests {
     #[test]
     fn the_pipeline_installs_offline_and_writes_devcmd_last() {
         let session = session("offline");
-        // The SDK MSI stage has nothing to do, but `resolve_versions` still needs a bin folder.
-        std::fs::create_dir_all(
-            session
-                .options
-                .path
-                .join("Windows Kits/10/bin/10.0.26100.0"),
-        )
-        .unwrap();
-
         let mut events = Vec::new();
         let outcome = run(
             &session,
@@ -428,18 +486,175 @@ mod tests {
         let _ = std::fs::remove_dir_all(&session.temp);
     }
 
+    /// A manifest whose MSVC packages exist for both x64 and x86 targets.
+    const ADD_MANIFEST: &str = r#"{
+      "packages": [
+        {
+          "id": "Microsoft.VC.14.44.17.14.Tools.HostX64.TargetX64.base",
+          "payloads": [{"fileName": "x64-tools.vsix", "url": "https://example/x64-tools.vsix"}]
+        },
+        {
+          "id": "Microsoft.VC.14.44.17.14.Tools.HostX64.TargetX86.base",
+          "payloads": [{"fileName": "x86-tools.vsix", "url": "https://example/x86-tools.vsix"}]
+        },
+        {
+          "id": "Microsoft.VisualCpp.DIA.SDK",
+          "payloads": [{"fileName": "dia.vsix", "url": "https://example/dia.vsix"}]
+        },
+        {
+          "id": "Microsoft.VisualStudio.Component.Windows11SDK.26100",
+          "dependencies": {"Win11SDK_10.0.26100": {}}
+        },
+        {"id": "Win11SDK_10.0.26100", "payloads": []}
+      ]
+    }"#;
+
+    fn add_session(name: &str) -> Session {
+        let mut session = session(name);
+        let manifest = parse_buildtools(&parse_json(ADD_MANIFEST).unwrap()).unwrap();
+        session.catalog = Some(Catalog {
+            release: ChannelEntry {
+                urls: Default::default(),
+                manifest,
+            },
+            preview: ChannelEntry::default(),
+        });
+        session
+    }
+
+    /// A destination that looks like a finished x64 install of the same release.
+    fn pretend_complete_x64(root: &std::path::Path) {
+        let toolset = root
+            .join("VC")
+            .join("Tools")
+            .join("MSVC")
+            .join("14.44.35207")
+            .join("bin")
+            .join("Hostx64")
+            .join("x64");
+        std::fs::create_dir_all(&toolset).unwrap();
+        std::fs::write(toolset.join("cl.exe"), "cl").unwrap();
+        let sdk = root.join("Windows Kits").join("10");
+        std::fs::create_dir_all(sdk.join("bin").join("10.0.26100.0")).unwrap();
+        for family in ["ucrt", "um"] {
+            std::fs::create_dir_all(
+                sdk.join("Lib")
+                    .join("10.0.26100.0")
+                    .join(family)
+                    .join("x64"),
+            )
+            .unwrap();
+        }
+        std::fs::write(root.join("devcmd.bat"), "old").unwrap();
+    }
+
+    #[test]
+    fn adding_a_target_downloads_only_the_missing_payloads_and_keeps_both_targets() {
+        let mut session = add_session("add");
+        pretend_complete_x64(&session.options.path);
+        // The SDK MSIs are not run offline, so the x86 lib folders an MSI would create are staged
+        // by hand; the point of the test is that the cleanup pass keeps them.
+        for family in ["ucrt", "um"] {
+            std::fs::create_dir_all(
+                session
+                    .options
+                    .path
+                    .join("Windows Kits")
+                    .join("10")
+                    .join("Lib")
+                    .join("10.0.26100.0")
+                    .join(family)
+                    .join("x86"),
+            )
+            .unwrap();
+        }
+        session.options.targets = vec![Arch::X64, Arch::X86];
+
+        let fetcher = StaticFetcher::new()
+            .with("https://example/x86-tools.vsix", toolchain_zip_for("x86"))
+            .with("https://example/dia.vsix", toolchain_zip());
+        let mut names = Vec::new();
+        let outcome = run(
+            &session,
+            &fetcher,
+            &mut |event| {
+                if let Event::File { name, .. } = event {
+                    names.push(name);
+                }
+            },
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+
+        assert!(names.contains(&"x86-tools.vsix".to_string()));
+        assert!(
+            !names.contains(&"x64-tools.vsix".to_string()),
+            "the complete x64 toolset must not be downloaded again"
+        );
+        assert_eq!(outcome.targets, vec![Arch::X64, Arch::X86]);
+        let root = &session.options.path;
+        let bin = root
+            .join("VC")
+            .join("Tools")
+            .join("MSVC")
+            .join("14.44.35207")
+            .join("bin")
+            .join("Hostx64");
+        assert!(bin.join("x64").join("cl.exe").is_file());
+        assert!(bin.join("x86").join("cl.exe").is_file());
+        for arch in ["x64", "x86"] {
+            for family in ["ucrt", "um"] {
+                assert!(
+                    root.join("Windows Kits")
+                        .join("10")
+                        .join("Lib")
+                        .join("10.0.26100.0")
+                        .join(family)
+                        .join(arch)
+                        .is_dir(),
+                    "{family}/{arch} should have survived the cleanup"
+                );
+            }
+        }
+        let versions = scripts::resolve_versions(root).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(root.join("devcmd.bat")).unwrap(),
+            scripts::devcmd_bat(&versions, "x64", "x64")
+        );
+        assert!(root.join("devcmd-x86.bat").is_file());
+        assert!(root.join("devcmd-x86.ps1").is_file());
+        let _ = std::fs::remove_dir_all(&session.temp);
+    }
+
+    #[test]
+    fn a_different_release_in_an_existing_install_is_refused() {
+        let mut session = add_session("add-conflict");
+        pretend_complete_x64(&session.options.path);
+        session.options.targets = vec![Arch::X64, Arch::X86];
+        session.options.msvc = "14.50.0.0".to_string();
+        let error = run(
+            &session,
+            &StaticFetcher::new(),
+            &mut |_| {},
+            &AtomicBool::new(false),
+        )
+        .unwrap_err();
+        assert_eq!(error.to_string(), "Destination folder is not empty.");
+        let _ = std::fs::remove_dir_all(&session.temp);
+    }
+
     #[test]
     fn the_selection_matches_the_requested_architectures() {
         let session = session("selection");
         let mut options = session.options.clone();
-        options.target = Arch::Arm64;
+        options.targets = vec![Arch::Arm64];
         let entry = session.channel_entry().unwrap();
         let selection = package_set::select(
             &entry.manifest,
             &options.msvc,
             &options.sdk,
             options.host,
-            options.target,
+            &options.targets,
         )
         .unwrap();
         assert!(
