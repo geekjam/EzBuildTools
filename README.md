@@ -1,5 +1,8 @@
 # EzBuildTools
 
+> Documentation index: [FileTree.md](FileTree.md) · [Standards.md](Standards.md)
+> 中文文档：[README.zh.md](README.zh.md) · [FileTree.zh.md](FileTree.zh.md) · [Standards.zh.md](Standards.zh.md)
+
 ![The EzBuildTools graphical installer](assets/ScreenShot.jpg)
 
 A portable installer for the **MSVC compiler toolchain and the Windows SDK**, rebuilt in Rust with the
@@ -15,10 +18,15 @@ the same download source, package selection, installation layout, generated `dev
 `devcmd.ps1`, cleanup pass and command-line flags — in a testable Rust codebase whose GUI renders
 on the CPU and needs no GPU or runtime dependencies.
 
-> Documentation index: [FileTree.md](FileTree.md) · [Standards.md](Standards.md)
-> 中文文档：[README.zh.md](README.zh.md) · [FileTree.zh.md](FileTree.zh.md) · [Standards.zh.md](Standards.zh.md)
-
 ## How to run
+
+### Prebuilt binary
+
+Download `ezbuildtools.exe` from [Releases](https://github.com/geekjam/EzBuildTools/releases/latest) and
+double-click it — no installer or runtime is needed: the graphical installer opens, and the toolchain
+is installed into `C:\BuildTools` by default.
+
+### Build from source
 
 Prerequisites: Windows 10/11 and Rust 1.99 or newer (`rustup default stable`). Linking needs the MSVC
 build tools and a Windows SDK — exactly what this program installs — so a bare machine has to
@@ -98,25 +106,7 @@ A multi-target install keeps those two files for its primary (first-named) targe
 - Runs one installer at a time per session (a named mutex instead of upstream's hidden message
   window); a second instance waits for the first rather than corrupting its workspace.
 
-### Graphical installer
-
-- A single fixed-size window (760 × 640, not resizable): channel toggle (Release / Preview), MSVC and
-  SDK version dropdowns, host and target architecture, destination folder with a native folder
-  picker, environment mode, license checkbox with a clickable link, and Install / Quit. The form body
-  scrolls while the actions stay pinned to the bottom.
-- Live manifest loading with a busy state; destination validation with a writability probe, refusal
-  of a non-empty folder, an elevation hint, and an "existing installation found" hint when the run
-  will extend an install instead.
-- Download and install progress driven from a background worker thread through `Waker`, with
-  per-file and per-stage status, a log tail and a Cancel button.
-- Result view with the success message, log-out / reboot advice when environment variables were
-  written, and an "Open folder" action.
-- Elevation: when the destination needs administrator rights, or `env=global` is chosen, the run is
-  handed to a `runas` child that this process waits on, as upstream's dialog does.
-
 ### Command-line interface
-
-Same flags as upstream, except `gui` — the GUI is now what a bare invocation gets:
 
 ```
 ezbuildtools.exe [list] [accept_license] [preview_mode]
@@ -124,10 +114,6 @@ ezbuildtools.exe [list] [accept_license] [preview_mode]
                  [target=x64|x86|arm|arm64[+...]] [host=x64|x86|arm64]
                  [env=none|user|global] [path="C:\BuildTools"]
 ```
-
-**No arguments opens the graphical installer; any argument selects the command line**, so a scripted
-run always names at least one flag. Upstream runs its console installer for a bare invocation; with
-the removed `gui` flag, that is the only difference in the flag surface.
 
 | Flag | Meaning |
 | --- | --- |
@@ -186,10 +172,3 @@ toolsets match on `major.minor` and SDKs on their build component.
 Deliberately **not** used: `tokio` (one worker thread plus `mpsc` matches CPUI's `Waker` model), any
 GPU/graphics stack, any webview, and any installer framework. The tool is Windows-only by nature
 (MSVC, MSI, registry), which is enforced at compile time.
-
-## Status
-
-Tracked in `.task/`; tasks 001–009 are complete and archived. The crate skeleton, manifest layer,
-command-line install pipeline, CPUI window, debug-info / DIA post-processing, cleanup pass,
-environment-variable writing, elevated re-launch and offline CI are all in place — feature-complete
-against upstream. 

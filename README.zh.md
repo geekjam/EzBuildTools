@@ -1,5 +1,8 @@
 # EzBuildTools
 
+> 文档索引：[FileTree.zh.md](FileTree.zh.md) · [Standards.zh.md](Standards.zh.md)
+> English：[README.md](README.md) · [FileTree.md](FileTree.md) · [Standards.md](Standards.md)
+
 ![EzBuildTools 图形安装器](assets/ScreenShot.jpg)
 
 使用 Rust 重写、基于 [CPUI](https://cpui.io/) 即时模式 GUI 框架的 **MSVC 编译器工具链 + Windows SDK
@@ -12,10 +15,14 @@ EzBuildTools 是对 [Data-Oriented-House/PortableBuildTools](https://github.com/
 下载源、包选择规则、安装目录结构、生成的 `devcmd.bat` / `devcmd.ps1`、清理流程与命令行接口；代码则
 拆分为可测试的 Rust 模块，GUI 在 CPU 上渲染，不需要 GPU 或任何运行时依赖。
 
-> 文档索引：[FileTree.zh.md](FileTree.zh.md) · [Standards.zh.md](Standards.zh.md)
-> English：[README.md](README.md) · [FileTree.md](FileTree.md) · [Standards.md](Standards.md)
-
 ## 如何运行
+
+### 直接使用发布版
+
+从 [Releases](https://github.com/geekjam/EzBuildTools/releases/latest) 下载 `ezbuildtools.exe`，双击运行即可 ——
+无需安装、无需任何运行时：会打开图形安装器，工具链默认安装到 `C:\BuildTools`。
+
+### 从源码构建
 
 前置条件：Windows 10/11，Rust 1.99 或更新（`rustup default stable`）。链接需要 MSVC 工具与 Windows
 SDK —— 而这正是本程序要安装的东西，所以裸机首次构建得先借助已有的 Visual Studio、Build Tools 或
@@ -88,21 +95,7 @@ cl /?
 - 同一会话内只允许一个安装器实例（用命名互斥量替代上游的隐藏消息窗口）；第二个实例等待第一个完成，
   而不是破坏其工作区。
 
-### 图形安装器
-
-- 单窗口、固定尺寸（760 × 640，不可缩放）：渠道开关（Release / Preview）、MSVC 与 SDK 版本下拉框、
-  宿主与目标架构、带系统原生文件夹选择器的安装目录、环境变量模式、许可协议勾选与可点击链接，以及
-  Install / Quit。表单主体可滚动，操作按钮始终固定在底部。
-- manifest 加载期间显示忙状态；安装目录校验包含可写性探测、拒绝非空目录、需要管理员权限时的提权提示，
-  以及目标目录是本工具既有安装时的「将补装缺失目标」提示。
-- 下载与安装进度由后台工作线程通过 `Waker` 推送到 UI，显示逐文件、逐阶段状态、日志尾部与 Cancel 按钮。
-- 结果页显示成功信息；写入环境变量后提示注销/重启；提供「打开文件夹」操作。
-- 提权：目标目录需要管理员权限或选择 `env=global` 时，安装交给 `runas` 子进程执行并由本进程等待，
-  与上游对话框一致。
-
 ### 命令行接口
-
-参数与上游一致，只是去掉了 `gui` —— 现在无参数启动的就是图形安装器：
 
 ```
 ezbuildtools.exe [list] [accept_license] [preview_mode]
@@ -110,9 +103,6 @@ ezbuildtools.exe [list] [accept_license] [preview_mode]
                  [target=x64|x86|arm|arm64[+...]] [host=x64|x86|arm64]
                  [env=none|user|global] [path="C:\BuildTools"]
 ```
-
-**无参数打开图形安装器；只要带任意参数就走命令行**，所以脚本化运行至少要带一个参数。上游的裸调用
-执行的是控制台安装；这一点连同移除的 `gui` 参数，是参数面上仅有的差异。
 
 | 参数 | 含义 |
 | --- | --- |
@@ -164,9 +154,3 @@ ezbuildtools.exe [list] [accept_license] [preview_mode]
 
 刻意**不使用**：`tokio`（单工作线程 + `mpsc` 与 CPUI 的 `Waker` 模型天然契合）、任何 GPU/图形栈、
 任何 WebView、任何安装器框架。本工具天然仅支持 Windows（MSVC、MSI、注册表），在编译期强制约束。
-
-## 状态
-
-由 `.task/` 跟踪；任务 001–009 已全部完成并归档。骨架、manifest 层、命令行安装流水线、CPUI 窗口、
-调试信息 / DIA 后处理、清理流程、环境变量写入、提权重启自身以及离线 CI 工作流均已就绪，功能已与上游
-对齐。
