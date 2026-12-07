@@ -14,10 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The suite is offline by design: every network path goes through the `Fetcher` trait and the
-  # tests use `StaticFetcher`. Setting this makes any accidental request fail loudly.
   CARGO_TERM_COLOR: always
-  CARGO_NET_OFFLINE: "true"
 
 jobs:
   test:
@@ -38,14 +35,29 @@ jobs:
           # `Cargo.lock` is committed, so the same key covers every run of a given graph.
           key: ${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
 
+      # The only step allowed to reach the network: a fresh runner has an empty registry cache, so
+      # resolution needs crates.io. Everything after this runs with `CARGO_NET_OFFLINE=true`.
+      - name: Fetch the dependencies
+        run: cargo fetch --locked
+
       - name: Check formatting
         run: cargo fmt --all --check
+        env:
+          CARGO_NET_OFFLINE: "true"
 
+      # The suite is offline by design: every network path goes through the `Fetcher` trait and the
+      # tests use `StaticFetcher`. Offline mode makes any accidental request fail loudly.
       - name: Lint
         run: cargo clippy --all-targets --locked -- -D warnings
+        env:
+          CARGO_NET_OFFLINE: "true"
 
       - name: Test
         run: cargo test --all-targets --locked
+        env:
+          CARGO_NET_OFFLINE: "true"
 
       - name: Build the release binary
         run: cargo build --release --locked
+        env:
+          CARGO_NET_OFFLINE: "true"
